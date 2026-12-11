@@ -1,0 +1,187 @@
+<section class="card panel entry-form upi-panel" [class.checkout-card]="token()">
+  @if (token()) {
+    @if (checkout(); as p) {
+      <header class="checkout-brand"><span aria-hidden="true">♡</span> Clinic Management System</header>
+      <h1>{{ p.status === 'Verified' ? 'UPI payment receipt' : 'UPI payment' }}</h1>
+      <p class="checkout-meta">Invoice {{ p.invoice }}</p>
+      @for (item of p.items; track $index) {
+        <div class="charge-line"><span>{{ item.description }}</span><span>₹{{ item.amount.toFixed(2) }}</span></div>
+      }
+      <div class="checkout-total"><small>{{ p.status === 'Verified' ? 'Amount received' : 'Payment amount' }}</small><strong>₹{{ p.amount.toFixed(2) }}</strong></div>
+      <div class="payee">{{ p.merchant }} · {{ p.vpa }}</div>
+      @if (p.qr) {
+        <div class="scan-area">
+          <img [src]="p.qr" width="192" height="192" alt="Scan this UPI code to pay the displayed amount" />
+          <strong>Scan &amp; pay using a UPI app</strong>
+          <small>Google Pay · PhonePe · Paytm</small>
+          <button class="outline" (click)="launch()">Open UPI app</button>
+        </div>
+      }
+      @if (p.status === 'Pending') {
+        <form class="utr-form" (submit)="$event.preventDefault(); submitUtr(utr.value)">
+          <label>Already paid? UPI transaction reference / UTR
+            <input #utr required placeholder="Enter 12-digit transaction reference" pattern="[0-9]{12}" maxlength="12" inputmode="numeric" />
+          </label>
+          <button class="solid" [disabled]="busy()">Submit for verification</button>
+        </form>
+      }
+      <div class="status-line" aria-live="polite"><span>Payment Status</span> <b [class.confirmed]="p.status === 'Verified'">{{ p.status }}</b></div>
+      @if (p.status === 'Verified') {
+        <p>Bank reference {{ p.utr }}</p><p>Verified on {{ p.verifiedAt }}</p>
+        <button class="outline" (click)="print()">Print receipt</button>
+      }
+      <ng-container *ngTemplateOutlet="workflow; context: { $implicit: p.status }" />
+      <p class="checkout-meta">Payment reference {{ p.reference }}</p>
+      <button class="link" (click)="refresh()">Refresh payment status</button>
+    }
+  } @else if (ready()) {
+    @if (!bill()) {
+      <h2>Direct UPI merchant settings</h2>
+      <form class="entry-form" (submit)="$event.preventDefault(); save()">
+        <label
+          >Merchant name<input
+            name="name"
+            [(ngModel)]="merchant.name"
+            [required]="merchant.enabled"
+            maxlength="80"
+        /></label>
+        <label
+          >Merchant UPI ID<input
+            name="vpa"
+            [(ngModel)]="merchant.vpa"
+            [required]="merchant.enabled"
+            maxlength="120"
+        /></label>
+        <label
+          >Bank-issued merchant category code<input
+            name="mcc"
+            [(ngModel)]="merchant.mcc"
+            [required]="merchant.enabled"
+            maxlength="4"
+            pattern="[0-9]{4}"
+        /></label>
+        <label
+          ><input name="enabled" type="checkbox" [(ngModel)]="merchant.enabled" /> Enable clinic UPI
+          payments</label
+        >
+        <button class="solid" [disabled]="busy()">Save merchant settings</button>
+      </form>
+      <button class="link" (click)="history('')">Merchant change history</button>
+      <h2>Clinic subscription</h2>
+      <p>Paid through {{ catalog()?.until || 'No verified purchase' }}</p>
+      @if (catalog()?.enabled) {
+        <button class="outline" [disabled]="busy()" (click)="create()">
+          Purchase / renew one month · ₹{{ catalog()?.price }}
+        </button>
+      } @else {
+        <p>Platform subscription payments are unavailable.</p>
+      }
+    } @else {
+      @if(!historyOnly()){<h3>Direct UPI payments</h3>
+      @if (balance() > 0 && upiStatus() === 'disabled') {
+        <p>To collect UPI payments, save the clinic’s bank-issued merchant details and enable UPI in <a href="#Settings">Clinic Settings</a>.</p>
+      } @else if (balance() > 0 && upiStatus() === 'error') {
+        <p>Could not load UPI settings. Refresh Billing to try again.</p>
+      } @else if (balance() > 0 && upiStatus() === 'enabled') {
+        <form class="entry-form" (submit)="$event.preventDefault(); create()">
+          <label
+            >UPI payment amount (₹)<input
+              name="amount"
+              type="number"
+              [(ngModel)]="amount"
+              min="0.01"
+              [max]="balance()"
+              step="0.01"
+              required
+          /></label>
+          <button class="outline" [disabled]="busy()">Create payment link</button>
+        </form>
+      }}
+    }
+    @for (o of orders(); track o.id) {
+      <p>
+        {{ o.invoice }} · ₹{{ o.amount }} · {{ o.status }}
+        <button class="link" (click)="open(o)">
+          {{ o.status === 'Verified' ? 'View receipt' : 'Checkout' }}
+        </button>
+        <button class="link" (click)="history(o.id)">History</button>
+        @if (bill() && ['Pending', 'Pending Verification', 'Verified'].includes(o.status)) {
+          <button class="link" (click)="selected.set(o)">Review bank record</button>
+        }
+      </p>
+      @if (bill()) { <ng-container *ngTemplateOutlet="workflow; context: { $implicit: o.status }" /> }
+    }
+    @if (catalog()?.reviewer) {
+      <h3>Platform subscription reconciliation</h3>
+      @for (o of queue(); track o.id) {
+        <p>
+          {{ o.invoice }} · ₹{{ o.amount }} · {{ o.status }}
+          <button class="link" (click)="selected.set(o)">Review</button>
+        </p>
+      }
+    }
+    @if (selected(); as o) {
+      <form
+        #reviewForm
+        class="entry-form secondary"
+        (submit)="$event.preventDefault(); review(reviewForm)"
+      >
+        <h3>Reconcile with the receiving bank statement</h3>
+        <p>{{ o.invoice }} · {{ o.vpa }} · ₹{{ o.amount }} · Submitted UTR {{ o.utr || '—' }}</p>
+        <label
+          >Decision<select #decision name="status">
+            @if (o.status === 'Pending Verification') {
+              <option>Verified</option>
+              <option>Rejected</option>
+            }
+            @if (o.status === 'Pending' || o.status === 'Pending Verification') {
+              <option>Failed</option>
+            }
+            @if (o.status === 'Verified') {
+              <option>Refunded</option>
+            }
+          </select></label
+        >
+        <label
+          >Bank credit or refund reference<input
+            name="statementUtr"
+            maxlength="12"
+            inputmode="numeric"
+        /></label>
+        <label
+          >Statement amount (₹)<input type="number" name="statementAmount" step="0.01"
+        /></label>
+        <label>Receiving merchant UPI ID<input name="statementVpa" /></label>
+        <label
+          >Statement entry locator or decision reason<input name="note" required maxlength="400"
+        /></label>
+        <button class="solid" [disabled]="busy()">Record bank review</button>
+        <button type="button" class="link" (click)="selected.set(null)">Cancel</button>
+      </form>
+    }
+    @for (event of audit(); track $index) {
+      <p>{{ event.at }} · {{ event.action }} · {{ event.actor }} · {{ event.evidence }}</p>
+    }
+  }
+  @if (message()) {
+    <p role="status">{{ message() }}</p>
+  }
+</section>
+
+@if (!token()) {
+  <dialog #paymentDialog class="payment-dialog" aria-label="UPI checkout" (close)="closeCheckout()">
+    <button type="button" class="dismiss-checkout" aria-label="Close checkout" (click)="paymentDialog.close()">×</button>
+    @if (popupToken()) { <clinic-upi [token]="popupToken()" /> }
+  </dialog>
+}
+<ng-template #workflow let-status>
+      <details class="payment-flow" [open]="status === 'Pending Verification'">
+        <summary>Payment workflow</summary>
+        <ol>
+          @for (step of steps; track step; let i = $index) {
+            <li [class.done]="i < 2 || (i === 2 && status === 'Pending Verification') || status === 'Verified'"
+                [class.current]="(i === 2 && status === 'Pending') || (i === 3 && status === 'Pending Verification')">{{ step }}</li>
+          }
+        </ol>
+      </details>
+</ng-template>

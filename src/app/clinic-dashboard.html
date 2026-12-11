@@ -1,0 +1,44 @@
+<div class="overview-head">
+  <div><div class="crumb"><clinic-icon name="hospital"/> {{session().name}} <span>/</span> Dashboard</div><h1>{{title()}}</h1></div>
+  <span class="today-chip"><clinic-icon name="calendar-days"/> {{data().today}}</span>
+</div>
+@if(views().length>1){<div class="view-switch" aria-label="Dashboard specialization">
+  @for(v of views();track v){<button [attr.aria-pressed]="view()===v" (click)="chosen.set(v)">{{v}}</button>}
+</div>}
+<div class="metrics-grid">
+  @for(m of metrics();track m.label){
+    <button class="metric-card" (click)="go.emit(m.page)"><clinic-kpi [label]="m.label" [value]="m.value" [icon]="m.icon" [tone]="m.tone"/></button>
+  }
+</div>
+<div class="insight-grid">
+  @for(chart of charts();track chart.title){
+    @if(chart.series[0].data.length && (chart.kind!=='doughnut' || chart.series[0].data.join('').replaceAll('0',''))) {
+      @defer {<clinic-chart class="surface" [title]="chart.title" [period]="chart.period" [kind]="chart.kind" [labels]="chart.labels" [series]="chart.series"/>} @placeholder {<div class="skeleton"></div>}
+    } @else {
+      <section class="surface chart-empty"><h2>{{chart.title}}</h2><small>{{chart.period}}</small><div><clinic-icon name="activity"/><p>No records for this period</p></div></section>
+    }
+  }
+  @if(view()==='Maternity' && data().expectedDeliveries;as deliveries){
+    <section class="surface"><h2>Expected deliveries</h2><small>Upcoming due dates</small>
+      @for(item of deliveries;track $index){<div class="due-row"><clinic-icon name="baby"/><b>{{item.patient}}</b><time>{{item.date}}</time></div>}
+      @empty {<p class="empty-note">No upcoming deliveries recorded.</p>}
+    </section>
+  }
+</div>
+<section class="shortcut-section"><h2>Quick actions</h2><div class="shortcut-grid">
+  @for(a of actions();track a.page){<button (click)="go.emit(a.page)"><clinic-icon [name]="a.page"/>{{a.label}}<clinic-icon name="arrow-up-right"/></button>}
+</div></section>
+<ng-content/>
+@if(view()==='General' && data().recentPatients;as patients){
+  <section class="surface secondary"><div class="panel-title"><h2>Recently registered patients</h2><button class="link" (click)="go.emit('Patients')">View all</button></div>
+    @for(p of patients;track p.number){<div class="due-row"><clinic-icon name="Patients"/><b>{{p.name}}</b><small>{{p.number}}</small><time>{{date(p.createdAt)}}</time></div>}
+    @empty{<p class="empty-note">Patient registrations will appear here.</p>}
+  </section>
+}
+@if(view()==='Dental' && data().dental?.recent;as sessions){
+  <section class="surface secondary"><div class="panel-title"><h2>Recent dental sessions</h2><button class="link" (click)="go.emit('Dental Chart')">Dental records</button></div>
+    @for(s of sessions;track $index){<div class="due-row"><clinic-icon name="Dental Chart"/><b>{{s.patient}}</b><span class="pill" [attr.data-status]="s.status">{{s.status}}</span><time>{{date(s.startsAt)}}</time></div>}
+    @empty{<p class="empty-note">No past treatment sessions recorded.</p>}
+  </section>
+}
+

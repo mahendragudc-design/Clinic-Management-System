@@ -1,512 +1,732 @@
-<div class="shell" [class.clinical]="pregnancy()" [class.menu-open]="sidebar()">
-  <aside aria-label="Clinic navigation">
-    <div class="brand"><span aria-hidden="true">♥</span> Clinic Management<br />System</div>
-    <nav>
-      @for (item of pregnancy() ? clinicalPrimary : primary; track item[1]) {
-        @if (pregnancy() && item[1] === 'Patients') {
-          <p class="nav-heading clinic-section">Clinic Management</p>
-        }
-        <button type="button" [class.selected]="page() === item[1]" (click)="navigate(item[1])">
-          <i>{{ item[0] }}</i
-          >{{ item[1] }}
-        </button>
-      }
-      <hr />
-      @if (pregnancy()) {
-        <p class="nav-heading">Gynecology &amp; Obstetrics</p>
-      }
-      @for (item of pregnancy() ? clinicalObstetrics : obstetrics; track item[1]) {
-        <button type="button" [class.selected]="page() === item[1]" (click)="navigate(item[1])">
-          <i>{{ item[0] }}</i
-          >{{ item[1] }}
-        </button>
-      }
-      <hr />
-      <button type="button" [class.selected]="page() === 'Settings'" (click)="navigate('Settings')">
-        <i>⚙</i>Settings
-      </button>
-    </nav>
-  </aside>
-  <div class="workspace">
-    <header class="top">
-      <button
-        type="button"
-        class="menu icon-button"
-        aria-label="Toggle navigation"
-        (click)="toggleSidebar()"
-      >
-        ☰
-      </button>
-      @if (!pregnancy()) {
-        <div class="top-title">
-          <strong>Clinic Management System</strong
-          ><small>General Physician | Gynecology &amp; Obstetrics</small>
-        </div>
-      }
-      <div class="search">
-        <input
-          aria-label="Search demo patient"
-          placeholder="Search Patient (Name / ID / Mobile)..."
-          [ngModel]="query()"
-          (ngModelChange)="query.set($event)"
-          (keydown.enter)="filtered() && navigate('Pregnancy Tracking')"
-        />
-        @if (query().trim()) {
-          <div class="results">
-            @if (filtered()) {
-              <button type="button" (click)="navigate('Pregnancy Tracking')">
-                Ananya Mehta · PAT-100234
-              </button>
-            } @else {
-              <span>No matching demo patient</span>
+@if (checkoutToken) {
+  <main class="auth-screen"><clinic-upi [token]="checkoutToken" /></main>
+} @else if (!session()) {
+  <main class="auth-screen login-layout">
+    <form
+      #authForm
+      class="card entry-form"
+      (submit)="$event.preventDefault(); authenticate(authForm)"
+    >
+      <header class="login-brand"><clinic-icon name="heart-pulse"/><h1>Clinic Management System</h1></header>
+      <h2>{{ authMode() === 'setup' ? 'Register a clinic' : 'Sign in' }}</h2>
+      @if (authMode() === 'setup') {
+        <label
+          >Setup key<input name="setupKey" type="password" required autocomplete="on"
+        /></label>
+        <label>Clinic name<input name="clinicName" required maxlength="150" /></label>
+        <label>Administrator name<input name="displayName" required maxlength="150" /></label>
+        <fieldset>
+          <legend>Specializations</legend>
+          <div class="specialties">
+            @for (specialty of specialties; track specialty) {
+              <label
+                ><input
+                  type="checkbox"
+                  [checked]="setupSpecialties().includes(specialty)"
+                  (change)="toggleSpecialty(specialty)"
+                />
+                {{ specialty }}</label
+              >
             }
           </div>
+        </fieldset>
+      }
+      <label>Email<input name="email" type="email" required autocomplete="username" /></label>
+      <label
+        >Password<input
+          name="password"
+          type="password"
+          required
+          [attr.autocomplete]="authMode() === 'login' ? 'current-password' : 'new-password'"
+      /></label>
+      <p class="feedback" role="status">{{ message() }}</p>
+      <div class="actions">
+        <button class="solid" type="submit" [disabled]="busy()">
+          {{ authMode() === 'setup' ? 'Create clinic' : 'Sign in' }}
+        </button>
+        <button
+          class="link"
+          type="button"
+          (click)="authMode.set(authMode() === 'setup' ? 'login' : 'setup'); message.set('')"
+        >
+          {{ authMode() === 'setup' ? 'Return to sign in' : 'Register a clinic' }}
+        </button>
+      </div>
+    </form>
+  </main>
+} @else {
+  <div
+    class="shell"
+    [class.clinical]="page() === 'Pregnancy Tracking'"
+    [class.menu-open]="sidebar()"
+  >
+    <aside aria-label="Clinic navigation">
+      <div class="brand"><span class="brand-mark"><clinic-icon name="heart-pulse"/></span><b>Clinic Management<br>System</b></div>
+      <nav>@for(group of groups();track group.title){
+        <details open class="nav-group"><summary>{{group.title}}<clinic-icon name="chevron-down"/></summary>
+        @for(item of group.items;track item.code){
+          <button type="button" [class.selected]="page()===item.name" [attr.aria-current]="page()===item.name?'page':null" (click)="chooseAnother();navigate(item.name)"><clinic-icon [name]="item.name"/>{{navLabel(item.name)}}</button>
+        }</details>
+      }</nav>
+    </aside>
+    @if(sidebar()){<button class="drawer-scrim" aria-label="Close navigation" (click)="toggleSidebar()"></button>}
+    <clinic-confirm/>
+    <div class="workspace">
+      <header class="top">
+        <button
+          type="button"
+          class="menu icon-button"
+          aria-label="Toggle navigation"
+          (click)="toggleSidebar()"
+        >
+          <clinic-icon name="menu"/>
+        </button>
+        <div class="top-title">
+          <strong>Clinic Management System</strong><small>{{session()?.name}} · {{session()?.specialties?.join(', ')}}</small>
+        </div>
+        <div class="search"><clinic-icon name="search"/>
+          <input
+            aria-label="Search patients"
+            placeholder="Search Patient (Name / ID / Mobile)..."
+            [ngModel]="query()"
+            (ngModelChange)="query.set($event)"
+          />
+          @if (query().trim().length >= 2 && results().length) {
+            <div class="results">
+              @for (patient of results(); track patient.id) {
+                <button type="button" (click)="openPatient(patient)">
+                  {{ patient.firstName }} {{ patient.lastName }} · {{ patient.number }}
+                </button>
+              }
+            </div>
+          }
+        </div>
+        <div class="head-tools" (keydown.escape)="popover.set('')">
+          <button class="tool" title="Notifications" aria-label="Notifications" (click)="openMenu('alerts')"><clinic-icon name="bell"/>@if(unread()){<sup>{{unread()}}</sup>}</button>
+          <button class="tool" title="Navigation language" aria-label="Navigation language" (click)="openMenu('language')"><clinic-icon name="languages"/></button>
+          <button class="tool" aria-label="Toggle color theme" [attr.aria-pressed]="ui.dark()" (click)="ui.dark.set(!ui.dark())"><clinic-icon [name]="ui.dark()?'sun':'moon'"/></button>
+          <button class="profile-menu" aria-label="User menu" (click)="openMenu('user')"><span class="initial">{{session()?.displayName?.slice(0,1)}}</span><span><b>{{session()?.displayName}}</b><small>{{session()?.clinicRole}}</small></span><clinic-icon name="chevron-down"/></button>
+          @if(popover()){<div class="head-popup">
+          @switch(popover()){
+            @case('user'){<b>{{session()?.displayName}}</b><small>{{session()?.clinicRole}}</small><button (click)="logout()"><clinic-icon name="log-out"/> Sign out</button>}
+            @case('language'){<b>Navigation language</b>@for(lang of [['en-IN','English'],['hi-IN','हिन्दी']];track lang[0]){<button (click)="ui.locale.set(lang[0]);popover.set('')">{{lang[1]}} @if(ui.locale()===lang[0]){✓}</button>}}
+            @case('alerts'){<b>Today's appointment reminders</b>@for(a of alerts();track a.id){<button (click)="navigate('Appointments')">{{a.patient}} · {{formatTime(a.startsAt)}}</button>}@empty{<p>No active appointment reminders.</p>}}
+          }</div>}
+        </div>
+      </header>
+      <main>
+        @if (message()) {
+          <p class="card status-message" role="status">{{ message() }}</p>
         }
-      </div>
-      <button
-        type="button"
-        class="icon-button alerts"
-        aria-label="Upcoming follow-ups"
-        (click)="navigate('Follow-ups')"
-      >
-        ♧<sup>3</sup>
-      </button>
-      <span class="language">◎ English</span>
-      <div class="doctor">
-        <span class="avatar small">PS</span>
-        <div><b>Dr. Priya Sharma</b><small>Gynecologist (OB-GYN)</small></div>
-      </div>
-    </header>
-    <main>
-      @if (page() === 'Dashboard') {
-        <div class="page-head">
-          <div>
-            <h1><span>⌂</span> Dashboard</h1>
-            <p>Overview of clinic activity and key statistics · Demo data</p>
+        @if(directoryPage();as dir){@for(key of [dir];track key+(bookingPatient()?.id||'')){<clinic-record-directory [session]="session()!" [section]="dir" [prefill]="bookingPatient()" (move)="directoryMove($event)" (notice)="message.set($event)"/>}}
+        @else if (careMode(); as mode) {
+          <div class="page-head">
+            <h1>{{ mode }}</h1>
+            @if (selected()) {
+              <button class="outline" type="button" (click)="chooseAnother()">
+                Choose another patient
+              </button>
+            }
           </div>
-          <span class="date-badge">▦ Jan 01, 2025 – Jan 31, 2025</span>
-        </div>
-        <div class="stats">
-          @for (stat of stats; track stat[1]) {
-            <div class="card stat" [class]="stat[4]">
-              <span class="stat-icon">{{ stat[0] }}</span
-              ><strong>{{ stat[1] }}</strong
-              ><b>{{ stat[2] }}</b
-              ><small [class.decrease]="stat[4] === 'gold'">{{ stat[3] }}</small>
-            </div>
-          }
-        </div>
-        <div class="charts">
-          <section class="card chart">
-            <h2><span>▦</span> Appointments &amp; Visits (Last 14 Days)</h2>
-            <canvas
-              #trend
-              width="540"
-              height="210"
-              role="img"
-              aria-label="Trend chart showing appointments above visits on each of the last fourteen days"
-            ></canvas>
-            <div class="legend"><span>Appointments</span><span>Visits</span></div>
-          </section>
-          <section class="card chart">
-            <h2><span>♙</span> Pregnancy by Trimester (Active: 57)</h2>
-            <div class="trimester">
-              <div
-                class="donut"
-                role="img"
-                aria-label="35 percent first trimester, 40 percent second, 25 percent third"
-              >
-                <div><b>57</b><small>Pregnancies</small></div>
-              </div>
-              <ul>
-                <li>1st Trimester: 20 (35%)</li>
-                <li>2nd Trimester: 23 (40%)</li>
-                <li>3rd Trimester: 14 (25%)</li>
-              </ul>
-            </div>
-          </section>
-          <section class="card chart">
-            <h2><span>▥</span> Monthly Revenue (Last 6 Months)</h2>
-            <div class="revenue">
-              <div class="axis">
-                @for (
-                  label of [
-                    '₹ 6,00,000',
-                    '₹ 5,00,000',
-                    '₹ 4,00,000',
-                    '₹ 3,00,000',
-                    '₹ 2,00,000',
-                    '₹ 1,00,000',
-                    '₹ 0',
-                  ];
-                  track label
-                ) {
-                  <span>{{ label }}</span>
-                }
-              </div>
-              <div class="bars">
-                @for (
-                  bar of [
-                    ['Aug 24', 3.2],
-                    ['Sep 24', 3.45],
-                    ['Oct 24', 3.98],
-                    ['Nov 24', 4.1],
-                    ['Dec 24', 4.16],
-                    ['Jan 25', 4.82],
-                  ];
-                  track bar[0]
-                ) {
-                  <div class="bar" [style.height.%]="(+bar[1] / 6) * 100">
-                    <b>₹ {{ (+bar[1]).toFixed(2) }}L</b><small>{{ bar[0] }}</small>
-                  </div>
-                }
-              </div>
-            </div>
-          </section>
-        </div>
-        <div class="dashboard-tables">
-          <section class="card panel">
-            <div class="panel-title">
-              <h2><span>▦</span> Today’s Appointments</h2>
-              <button class="link" (click)="navigate('Appointments')">View All</button>
-            </div>
-            <table>
-              <thead>
-                <tr>
-                  <th>Time</th>
-                  <th>Type</th>
-                  <th>Department</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (row of appointments; track row[0]) {
-                  <tr>
-                    <td>{{ row[0] }}</td>
-                    <td>{{ row[1] }}</td>
-                    <td>{{ row[2] }}</td>
-                    <td>
-                      <span class="pill" [class]="row[3].toLowerCase().replace(' ', '-')">{{
-                        row[3]
-                      }}</span>
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </section>
-          <section class="card panel">
-            <div class="panel-title">
-              <h2><span>♧</span> Upcoming / Due Follow-ups</h2>
-              <button class="link" (click)="navigate('Follow-ups')">View All</button>
-            </div>
-            <table>
-              <thead>
-                <tr>
-                  <th>Due Date</th>
-                  <th>Type</th>
-                  <th>Category</th>
-                  <th>Count</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (row of followups; track row[0]) {
-                  <tr>
-                    @for (cell of row; track $index) {
-                      <td>{{ cell }}</td>
-                    }
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </section>
-        </div>
-      } @else if (pregnancy()) {
-        <div class="breadcrumbs"><span>⌂ Patients</span> › Patient Profile · Demo data</div>
-        <div class="page-head profile-head">
-          <h1>Patient Profile</h1>
-          <div class="actions">
-            <button
-              class="solid"
-              (click)="
-                activeTab.set('Pregnancy Tracking');
-                visitForm.scrollIntoView({ behavior: 'smooth' })
-              "
-            >
-              ＋ New Visit</button
-            ><button
-              class="solid"
-              (click)="
-                activeTab.set('Pregnancy Tracking');
-                visitForm.scrollIntoView({ behavior: 'smooth' })
-              "
-            >
-              ＋ New ANC</button
-            ><button class="solid" (click)="navigate('Prescriptions')">＋ Prescription</button>
-          </div>
-        </div>
-        <section class="card profile" aria-label="Patient details">
-          <div class="identity">
-            <span class="avatar">AM</span>
-            <div>
-              <span class="patient-id">PID: PAT-100234</span>
-              <h2>Ananya Mehta</h2>
-              <p>28 years <em>|</em> Female <em>|</em> Married</p>
-            </div>
-          </div>
-          <div class="profile-detail">
-            <p>☎ <span>+91 98765 43210</span></p>
-            <p>✉ <span>ananya.demo@sample.com</span></p>
-            <p>◎ <span>Ahmedabad, Gujarat</span></p>
-          </div>
-          <div class="profile-detail">
-            <p>
-              ▤ <span><b>Blood Group:</b> B+</span>
-            </p>
-            <p>
-              ♡ <span><b>Allergies:</b> No known allergy</span>
-            </p>
-            <p>
-              ♧ <span><b>Chronic Illness:</b> None</span>
-            </p>
-          </div>
-          <div class="pregnancy-badge">
-            <b>Pregnant</b><small>GA: 28 Weeks 3 Days<br />EDD: 10 May 2025</small>
-          </div>
-        </section>
-        <nav class="card tabs" aria-label="Patient profile sections">
-          @for (tab of sections; track tab) {
-            <button
-              [class.current]="activeTab() === tab"
-              [attr.aria-pressed]="activeTab() === tab"
-              (click)="activeTab.set(tab)"
-            >
-              {{ tab }}
-            </button>
-          }
-        </nav>
-        <div [hidden]="activeTab() !== 'Pregnancy Tracking'">
-          <section class="card timeline">
-            <h2><span>▱</span> Pregnancy Timeline &amp; Workflow</h2>
-            <ol class="steps">
-              @for (step of workflow; track step[1]; let index = $index) {
-                <li [class.done]="index < 5" [class.ongoing]="index === 3">
-                  <span class="step-icon"
-                    >{{ step[0] }}
-                    @if (index < 5) {
-                      <sup>✓</sup>
-                    }</span
-                  ><b>{{ step[1] }}</b
-                  ><small>{{ step[2] }}</small>
-                </li>
-              }
-            </ol>
-            <div class="indicators">
-              @for (item of indicators; track item[1]) {
-                <div [class]="item[3]">
-                  <span>{{ item[0] }}</span>
-                  <p>
-                    <small>{{ item[1] }}</small
-                    ><b>{{ item[2] }}</b>
-                  </p>
-                </div>
-              }
-            </div>
-          </section>
-          <div class="consultation">
-            <section class="card summary">
-              <h2><span>▦</span> Pregnancy Summary</h2>
-              <dl>
-                @for (entry of summary; track entry[0]) {
-                  <div>
-                    <dt>{{ entry[0] }}</dt>
-                    <dd>{{ entry[1] }}</dd>
-                  </div>
-                }
-              </dl>
+          @if (selected(); as patient) {
+            <ng-container *ngTemplateOutlet="profileNav"/>
+            @defer {
+              <clinic-patient-care
+                [patient]="patient"
+                [mode]="mode"
+                [clinicName]="session()?.name ?? ''"
+              />
+            } @loading {
+              <p>Loading patient records…</p>
+            }
+          } @else {
+            <section class="card panel">
+              <ng-container *ngTemplateOutlet="patientList"></ng-container>
             </section>
-            <form
-              #visitForm
-              class="card visit"
-              (submit)="$event.preventDefault(); save(visitForm, true)"
-            >
-              <div class="visit-header">
-                <h2><span>▦</span> Gynecology Consultation / ANC Visit</h2>
-                <label
-                  >Visit Type
-                  <select
-                    [ngModel]="visit()['type']"
-                    (ngModelChange)="setField('type', $event)"
-                    name="type"
-                  >
-                    <option>ANC Checkup</option>
-                    <option>Consultation</option>
-                  </select></label
-                ><label
-                  >Visit Date
-                  <input
-                    type="date"
-                    required
-                    [ngModel]="visit()['date']"
-                    (ngModelChange)="setField('date', $event)"
-                    name="date"
-                /></label>
-              </div>
-              <div class="visit-body">
-                <div class="visit-intro">
-                  <label
-                    >Chief Complaints
-                    <input
-                      required
-                      [ngModel]="visit()['complaints']"
-                      (ngModelChange)="setField('complaints', $event)"
-                      name="complaints" /></label
-                  ><label>Gestational Age <input readonly value="28 Weeks 3 Days" /></label
-                  ><label>ANC Visit No. <input readonly value="ANC-03" /></label>
-                </div>
-                <fieldset>
-                  <legend>Vital Signs</legend>
-                  <div class="vitals">
-                    @for (
-                      field of [
-                        ['weight', 'Weight (kg)'],
-                        ['bp', 'BP (mmHg)'],
-                        ['pulse', 'Pulse (bpm)'],
-                        ['temperature', 'Temperature (°C)'],
-                        ['hb', 'Hb (g/dL)'],
-                      ];
-                      track field[0]
-                    ) {
-                      <label
-                        >{{ field[1]
-                        }}<input
-                          [required]="field[0] === 'weight' || field[0] === 'bp'"
-                          [ngModel]="visit()[field[0]]"
-                          (ngModelChange)="setField(field[0], $event)"
-                          [name]="field[0]"
-                      /></label>
-                    }
-                    @for (
-                      field of [
-                        ['protein', 'Urine Protein'],
-                        ['sugar', 'Urine Sugar'],
-                      ];
-                      track field[0]
-                    ) {
-                      <label
-                        >{{ field[1]
-                        }}<select
-                          [ngModel]="visit()[field[0]]"
-                          (ngModelChange)="setField(field[0], $event)"
-                          [name]="field[0]"
-                        >
-                          <option>Negative</option>
-                          <option>Trace</option>
-                          <option>Positive</option>
-                        </select></label
-                      >
-                    }
-                  </div>
-                </fieldset>
-                <div class="assessment">
-                  @for (
-                    field of [
-                      ['fetal', 'Fetal Assessment'],
-                      ['exam', 'Clinical Examination'],
-                      ['diagnosis', 'Diagnosis / Assessment'],
-                      ['advice', 'Treatment / Advice'],
-                    ];
-                    track field[0]
-                  ) {
-                    <label
-                      >{{ field[1]
-                      }}<input
-                        [required]="field[0] === 'diagnosis'"
-                        [ngModel]="visit()[field[0]]"
-                        (ngModelChange)="setField(field[0], $event)"
-                        [name]="field[0]"
-                    /></label>
+          }
+        } @else {
+          @switch (page()) {
+            @case ('Dashboard') {
+              @if (dashboard(); as data) {
+                <clinic-dashboard [session]="session()!" [data]="data" (go)="chooseAnother();navigate($event)">
+                <div [class.dashboard-tables]="!!data.followUps">
+                  <section class="card panel">
+                    <div class="panel-title">
+                      <h2><span>▦</span> Today’s Appointments</h2>
+                      <button class="link" (click)="navigate('Appointments')">View All</button>
+                    </div>
+                    <ng-container
+                      *ngTemplateOutlet="
+                        appointmentTable;
+                        context: { $implicit: data.appointments }
+                      "
+                    ></ng-container>
+                  </section>
+                  @if (data.followUps; as reminders) {
+                    <section class="card panel">
+                      <div class="panel-title">
+                        <h2><span>♧</span> Upcoming / Due Follow-ups</h2>
+                        <button class="link" (click)="navigate('Follow-ups')">View All</button>
+                      </div>
+                      <ng-container
+                        *ngTemplateOutlet="followUpTable; context: { $implicit: reminders }"
+                      ></ng-container>
+                    </section>
                   }
                 </div>
-                <div class="visit-footer">
-                  <label
-                    >Next ANC Visit Date<input
-                      type="date"
-                      required
-                      [ngModel]="visit()['next']"
-                      (ngModelChange)="setField('next', $event)"
-                      name="next" /></label
-                  ><label class="checkbox"
+                </clinic-dashboard>
+              } @else {
+                <div class="skeleton" role="status" aria-label="Loading clinic dashboard"></div>
+              }
+            }
+            @case ('Follow-ups') {
+              <div class="page-head"><h1>Follow-ups</h1></div>
+              <section class="card panel">
+                <ng-container
+                  *ngTemplateOutlet="followUpTable; context: { $implicit: followUps() }"
+                ></ng-container>
+              </section>
+            }
+            @case ('Reports') {
+              <div class="page-head"><h1>Reports</h1></div>
+              @if (collectionReport(); as report) {
+                <section class="card panel">
+                  <h2>Collections by Payment Method</h2>
+                  <form
+                    #dates
+                    class="entry-form secondary"
+                    (submit)="$event.preventDefault(); loadCollections(dates)"
+                  >
+                    <label>From<input name="from" type="date" [value]="report.from" /></label>
+                    <label>Through<input name="to" type="date" [value]="report.to" /></label>
+                    <button type="submit" class="outline">Apply dates</button>
+                  </form>
+                  <clinic-data-table label="Collection report"><table class="secondary">
+                    <thead>
+                      <tr>
+                        <th>Payment method</th>
+                        <th>Payments</th>
+                        <th>Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (method of report.methods; track method.method) {
+                        <tr>
+                          <td>{{ method.method }}</td>
+                          <td>{{ method.count }}</td>
+                          <td>₹{{ method.amount }}</td>
+                        </tr>
+                      } @empty {
+                        <tr>
+                          <td colspan="3">No collections in this period.</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table></clinic-data-table>
+                  <p>Collected in this period · ₹{{ report.collected }}</p>
+                  <p>Outstanding across all bills · ₹{{ report.pending }}</p>
+                </section>
+              }
+            }
+            @case ('Settings') {
+              <div class="page-head"><h1>Clinic Settings</h1></div>
+<form #brand class="card panel crud-form" (submit)="$event.preventDefault();saveBrand(brand)"><h2>Document details</h2><label>Clinic address<input name="address" maxlength="500" [value]="session()?.address||''"></label><label>Mobile<input name="contactMobile" maxlength="32" [value]="session()?.contactMobile||''"></label><label>Email<input type="email" name="contactEmail" [value]="session()?.contactEmail||''"></label><label>Clinic logo (PNG)<input type="file" name="logo" accept="image/png"></label><label>Update doctor registration<select name="doctorId"><option value="">Select doctor</option>@for(u of clinicStaff();track u.id){@if(u.clinicRole==='Doctor'){<option [value]="u.id">{{u.displayName}}</option>}}</select></label><label>Registration number<input name="registrationNumber" maxlength="100"></label><button class="solid" [disabled]="busy()">Save document details</button></form>
+              <clinic-upi />
+              <section class="card panel entry-form">
+                <h2>Specializations and modules</h2>
+                <p>{{ session()?.specialties?.join(', ') }}</p>
+                @if (session()?.specialties?.includes('gynecology')) {
+                  <label class="checkbox"
                     ><input
                       type="checkbox"
-                      [ngModel]="visit()['risk']"
-                      (ngModelChange)="setField('risk', $event)"
-                      name="risk"
+                      [checked]="session()?.pregnancyEnabled"
+                      (change)="changeModules('pregnancy', $any($event.target).checked)"
                     />
-                    High-Risk Review</label
+                    Enable pregnancy tracking</label
                   >
-                  <div class="actions">
-                    <button class="outline" type="button" (click)="save(visitForm, false)">
-                      Save as Draft</button
-                    ><button class="solid" type="submit">✓ Save &amp; Complete</button
-                    ><button class="outline" type="button" (click)="navigate('Prescriptions')">
-                      ℞ Add Prescription
+                }
+                @if (session()?.specialties?.includes('dental')) {
+                  <label class="checkbox"
+                    ><input
+                      type="checkbox"
+                      [checked]="session()?.dentalEnabled"
+                      (change)="changeModules('dental', $any($event.target).checked)"
+                    />
+                    Enable dental chart</label
+                  >
+                }
+              </section><section class="card crud-list"><header><h2>Clinic users</h2><button class="solid" (click)="staffDialog.set(true)">+ Add user</button></header>
+              <div class="crud-scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th></tr></thead><tbody>@for(u of clinicStaff();track u.id){<tr><td>{{u.displayName}}</td><td>{{u.email}}</td><td>{{u.clinicRole}}</td></tr>}</tbody></table></div>
+              @if(staffDialog()){<clinic-crud-modal title="Create clinic user" formId="staff-form" submitLabel="Create user" [busy]="busy()" (closed)="staffDialog.set(false)"><form id="staff-form" #staff
+                  class="entry-form"
+                  (submit)="$event.preventDefault(); submitRecord('/users', staff)"
+                >
+                  
+                  <label>Display name<input name="displayName" required maxlength="150" /></label>
+                  <label>Email<input name="email" type="email" required /></label>
+                  <label
+                    >Initial password<input
+                      name="password"
+                      type="password"
+                      minlength="12"
+                      required
+                      autocomplete="new-password"
+                  /></label>
+                  <label
+                    >Role<select name="role">
+                      <option>Doctor</option>
+                      <option>Receptionist</option>
+                      <option>Clinic Admin</option>
+                    </select></label
+                  >
+                  </form></clinic-crud-modal>}
+              </section>
+            }
+            @case ('Dental Chart') {
+              @if (dentalModule()) {
+                <div class="page-head">
+                  <h1>Dental Chart</h1>
+                  @if (selected()) {
+                    <button class="outline" type="button" (click)="chooseAnother()">
+                      Choose another patient
+                    </button>
+                  }
+                </div>
+                @if (selected(); as patient) {
+                  <ng-container *ngTemplateOutlet="profileNav"/>
+                  @defer {
+                    <clinic-dental-chart [patient]="patient" />
+                  } @loading {
+                    <p>Loading dental chart…</p>
+                  }
+                } @else {
+                  <section class="card panel">
+                    <ng-container *ngTemplateOutlet="patientList"></ng-container>
+                  </section>
+                }
+              }
+            }
+            @case ('Pregnancy Tracking') {
+              @if (pregnancyModule()) {
+                @if (selected(); as patient) {
+                  <div class="breadcrumbs"><span>⌂ Patients</span> › Patient Profile</div>
+                  <div class="page-head profile-head">
+                    <h1>Patient Profile</h1>
+                    <button type="button" class="outline" (click)="chooseAnother()">
+                      Choose another patient
                     </button>
                   </div>
-                </div>
-                <p
-                  class="feedback"
-                  role="status"
-                  [textContent]="message() || (completed() ? 'Demo visit completed on this device.' : '')"
-                ></p>
-              </div>
-            </form>
-          </div>
-        </div>
-        @if (activeTab() !== 'Pregnancy Tracking') {
-          <section class="card panel secondary">
-            <h2>{{ activeTab() }}</h2>
-            <p>Demo records for this section are unavailable.</p>
-            <button class="link" (click)="activeTab.set('Pregnancy Tracking')">
-              Back to pregnancy tracking
-            </button>
-          </section>
-        }
-      } @else {
-        <div class="page-head">
-          <h1>{{ page() }}</h1>
-        </div>
-        <section class="card panel secondary">
-          @if (page() === 'Appointments' || page() === 'Follow-ups') {
-            <table>
-              <thead>
-                <tr>
-                  @for (
-                    label of page() === 'Appointments'
-                      ? ['Time', 'Type', 'Department', 'Status']
-                      : ['Due Date', 'Type', 'Category', 'Count'];
-                    track label
-                  ) {
-                    <th>{{ label }}</th>
-                  }
-                </tr>
-              </thead>
-              <tbody>
-                @for (row of page() === 'Appointments' ? appointments : followups; track row[0]) {
-                  <tr>
-                    @for (cell of row; track $index) {
-                      <td>{{ cell }}</td>
+                  <section class="card profile">
+                    <div class="identity">
+                      <span class="avatar"
+                        >{{ patient.firstName[0] }}{{ patient.lastName[0] }}</span
+                      >
+                      <div>
+                        <span class="patient-id">PID: {{ patient.number }}</span>
+                        <h2>{{ patient.firstName }} {{ patient.lastName }}</h2>
+                        <p>{{ age() }} years <em>|</em> {{ patient.gender }}</p>
+                      </div>
+                    </div>
+                    <div class="profile-detail">
+                      <p>
+                        ☎ <span>{{ patient.mobile }}</span>
+                      </p>
+                      <p>
+                        ✉ <span>{{ patient.email || 'No email' }}</span>
+                      </p>
+                      <p>
+                        ◎ <span>{{ patient.address || 'No address' }}</span>
+                      </p>
+                    </div>
+                    <div class="profile-detail">
+                      <p>
+                        ▤ <span><b>Blood Group:</b> {{ patient.bloodGroup || 'Unrecorded' }}</span>
+                      </p>
+                    </div>
+                    @if (currentPregnancy(); as current) {
+                      <div class="pregnancy-badge">
+                        <b>{{ current.isActive ? 'Active pregnancy' : 'Historical pregnancy' }}</b
+                        ><small>GA: {{ ga() }}<br />EDD: {{ current.expectedDelivery }}</small>
+                      </div>
                     }
-                  </tr>
+                  </section>
+                  <ng-container *ngTemplateOutlet="profileNav"/>
+                  @if (currentPregnancy(); as current) {
+                    <section class="card timeline">
+                      <h2><span>▱</span> Pregnancy Timeline &amp; Workflow</h2>
+                      <ol class="steps">
+                        @for (step of timeline(); track step[1]) {
+                          <li
+                            [class.done]="step[3] === 'done'"
+                            [class.ongoing]="step[3] === 'active'"
+                          >
+                            <span class="step-icon"><clinic-icon [name]="step[0]"/></span
+                            ><b>{{ step[1] }}</b
+                            ><small>{{ step[2] }}</small>
+                          </li>
+                        }
+                      </ol>
+                      <div class="indicators">
+                        @for (item of indicators(); track item[1]) {
+                          <div [class]="item[3]">
+                            <span>{{ item[0] }}</span>
+                            <p>
+                              <small>{{ item[1] }}</small
+                              ><b>{{ item[2] }}</b>
+                            </p>
+                          </div>
+                        }
+                      </div>
+                    </section>
+                    <div class="consultation">
+                      <section class="card summary">
+                        <h2><span>▦</span> Pregnancy Summary</h2>
+                        <dl>
+                          <div>
+                            <dt>Registration date</dt>
+                            <dd>{{ current.registeredOn }}</dd>
+                          </div>
+                          <div>
+                            <dt>Current GA</dt>
+                            <dd>{{ ga() }}</dd>
+                          </div>
+                          <div>
+                            <dt>Estimated delivery</dt>
+                            <dd>{{ current.expectedDelivery }}</dd>
+                          </div>
+                          <div>
+                            <dt>Risk classification</dt>
+                            <dd>{{ current.risk }}</dd>
+                          </div>
+                        </dl>
+                      </section>
+                      @if (current.isActive) {
+                        <form
+                          #visitForm
+                          class="card visit"
+                          (submit)="$event.preventDefault(); save(visitForm, true)"
+                        >
+                          <div class="visit-header">
+                            <h2><span>▦</span> Gynecology Consultation / ANC Visit</h2>
+                            <label
+                              >Visit Type
+                              <select
+                                [ngModel]="visit()['type']"
+                                (ngModelChange)="setField('type', $event)"
+                                name="type"
+                              >
+                                <option>ANC Checkup</option>
+                                <option>Consultation</option>
+                              </select></label
+                            ><label
+                              >Visit Date
+                              <input
+                                type="date"
+                                required
+                                [ngModel]="visit()['date']"
+                                (ngModelChange)="setField('date', $event)"
+                                name="date"
+                            /></label>
+                          </div>
+                          <div class="visit-body">
+                            <div class="visit-intro">
+                              <label
+                                >Chief Complaints
+                                <input
+                                  required
+                                  [ngModel]="visit()['complaints']"
+                                  (ngModelChange)="setField('complaints', $event)"
+                                  name="complaints" /></label
+                              ><label>Gestational Age <input readonly [value]="ga()" /></label
+                              ><label
+                                >ANC Visit No.
+                                <input
+                                  readonly
+                                  [value]="visit().id ? 'Existing draft' : 'New visit'"
+                              /></label>
+                            </div>
+                            <fieldset>
+                              <legend>Vital Signs</legend>
+                              <div class="vitals">
+                                @for (
+                                  field of [
+                                    ['weight', 'Weight (kg)'],
+                                    ['bloodPressure', 'BP (mmHg)'],
+                                    ['pulse', 'Pulse (bpm)'],
+                                    ['temperature', 'Temperature (°C)'],
+                                    ['hemoglobin', 'Hb (g/dL)'],
+                                  ];
+                                  track field[0]
+                                ) {
+                                  <label
+                                    >{{ field[1]
+                                    }}<input
+                                      [required]="
+                                        field[0] === 'weight' || field[0] === 'bloodPressure'
+                                      "
+                                      [type]="field[0] === 'bloodPressure' ? 'text' : 'number'"
+                                      step="any"
+                                      [ngModel]="$any(visit())[field[0]]"
+                                      (ngModelChange)="setField($any(field[0]), $event)"
+                                      [name]="field[0]"
+                                  /></label>
+                                }
+                                @for (
+                                  field of [
+                                    ['urineProtein', 'Urine Protein'],
+                                    ['urineSugar', 'Urine Sugar'],
+                                  ];
+                                  track field[0]
+                                ) {
+                                  <label
+                                    >{{ field[1]
+                                    }}<select
+                                      [ngModel]="$any(visit())[field[0]]"
+                                      (ngModelChange)="setField($any(field[0]), $event)"
+                                      [name]="field[0]"
+                                    >
+                                      <option>Negative</option>
+                                      <option>Trace</option>
+                                      <option>Positive</option>
+                                    </select></label
+                                  >
+                                }
+                              </div>
+                            </fieldset>
+                            <div class="assessment">
+                              @for (
+                                field of [
+                                  ['fetalAssessment', 'Fetal Assessment'],
+                                  ['examination', 'Clinical Examination'],
+                                  ['diagnosis', 'Diagnosis / Assessment'],
+                                  ['advice', 'Treatment / Advice'],
+                                ];
+                                track field[0]
+                              ) {
+                                <label
+                                  >{{ field[1]
+                                  }}<input
+                                    [required]="field[0] === 'diagnosis'"
+                                    [ngModel]="$any(visit())[field[0]]"
+                                    (ngModelChange)="setField($any(field[0]), $event)"
+                                    [name]="field[0]"
+                                /></label>
+                              }
+                            </div>
+                            <div class="visit-footer">
+                              <label
+                                >Next ANC Visit Date<input
+                                  type="date"
+                                  required
+                                  [ngModel]="visit()['nextVisit']"
+                                  (ngModelChange)="setField('nextVisit', $event)"
+                                  name="next" /></label
+                              ><label class="checkbox"
+                                ><input
+                                  type="checkbox"
+                                  [ngModel]="visit()['highRiskReview']"
+                                  (ngModelChange)="setField('highRiskReview', $event)"
+                                  name="risk"
+                                />
+                                High-Risk Review</label
+                              >
+                              <div class="actions">
+                                <button
+                                  class="outline"
+                                  type="button"
+                                  (click)="save(visitForm, false)"
+                                >
+                                  Save as Draft</button
+                                ><button class="solid" type="submit">✓ Save &amp; Complete</button>
+                              </div>
+                            </div>
+                          </div>
+                        </form>
+                      }
+                    </div>
+                    <section class="card panel secondary">
+                      <h2>ANC Records</h2>
+                      <clinic-data-table label="Clinic records"><table>
+                        <thead>
+                          <tr>
+                            <th>Date</th>
+                            <th>Type</th>
+                            <th>Status</th>
+                            <th>Assessment</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          @for (record of visits(); track record.id) {
+                            <tr>
+                              <td>{{ record.date }}</td>
+                              <td>{{ record.type }}</td>
+                              <td>{{ record.completed ? 'Completed' : 'Draft' }}</td>
+                              <td>{{ record.diagnosis }}</td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table></clinic-data-table>
+                    </section>
+                  } @else if (pregnancyProfile()) {
+                    <form
+                      #pregnancy
+                      class="card panel entry-form secondary"
+                      (submit)="$event.preventDefault(); submitRecord('/pregnancies', pregnancy)"
+                    >
+                      <h2>Register pregnancy</h2>
+                      <label
+                        >Registration date<input type="date" name="registeredOn" required
+                      /></label>
+                      <label>Last menstrual period<input type="date" name="lmp" required /></label>
+                      <label
+                        >Clinician-confirmed expected delivery date<input
+                          type="date"
+                          name="expectedDelivery"
+                          required
+                      /></label>
+                      <label
+                        >Clinician-recorded risk<input name="risk" required maxlength="80"
+                      /></label>
+                      <button class="solid" type="submit" [disabled]="busy()">
+                        Register pregnancy
+                      </button>
+                    </form>
+                  } @else {
+                    <p>Loading pregnancy history…</p>
+                  }
+                } @else {
+                  <div class="page-head"><h1>Pregnancy Tracking</h1></div>
+                  <section class="card panel">
+                    <ng-container *ngTemplateOutlet="patientList"></ng-container>
+                  </section>
                 }
-              </tbody>
-            </table>
-          } @else {
-            <p>This module is outside the two demo screens.</p>
+              }
+            }
+            @default {
+              <div class="page-head"><h1>Page unavailable</h1></div>
+              <button class="link" (click)="navigate('Dashboard')">Return to dashboard</button>
+            }
           }
-          <button class="link" (click)="navigate('Dashboard')">Back to dashboard</button>
-        </section>
-      }
-    </main>
+        }
+      </main>
+    </div>
   </div>
-</div>
+}
+
+<ng-template #profileNav><nav class="card tabs profile-tabs" aria-label="Patient profile sections">
+  @for(m of profileModules();track m.code){
+    <button [class.current]="page()===m.name" [attr.aria-current]="page()===m.name?'page':null" (click)="patientSection(m.name)"><clinic-icon [name]="m.name"/>{{m.name}}</button>
+  }
+</nav></ng-template>
+
+<ng-template #patientList>
+  <div class="directory-head"><div><h2>Patient directory</h2><small>{{patientCount()}} records</small></div><select aria-label="Sort patient directory" [value]="directorySort()" (change)="directorySort.set($any($event.target).value);loadPatients(1)"><option value="name">Name A–Z</option><option value="name-desc">Name Z–A</option><option value="recent">Newest first</option></select></div>
+  <input class="directory-filter" type="search" aria-label="Filter patient directory" placeholder="Filter by name, ID or mobile" [value]="directoryFilter()" (input)="filterDirectory($any($event.target).value)">
+  <clinic-data-table label="Clinic records"><table>
+    <thead>
+      <tr>
+        <th>Patient ID</th>
+        <th>Name</th>
+        <th>Mobile</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (patient of patients(); track patient.id) {
+        <tr>
+          <td>{{ patient.number }}</td>
+          <td>
+            <button class="link" (click)="openPatient(patient)">
+              {{ patient.firstName }} {{ patient.lastName }}
+            </button>
+          </td>
+          <td>{{ patient.mobile }}</td>
+        </tr>
+      } @empty {
+        <tr>
+          <td colspan="3">{{ directoryFilter() ? 'No patients match your search.' : 'No patients registered.' }}</td>
+        </tr>
+      }
+    </tbody>
+  </table></clinic-data-table>
+  <div class="actions"><small>Page {{patientPage()}}</small>
+    <button class="link" [disabled]="patientPage() <= 1" (click)="loadPatients(patientPage() - 1)">
+      Previous
+    </button>
+    <button
+      class="link"
+      [disabled]="patientPage() * 20 >= patientCount()"
+      (click)="loadPatients(patientPage() + 1)"
+    >
+      Next
+    </button>
+  </div>
+</ng-template>
+
+<ng-template #appointmentTable let-records let-manage="manage">
+  @if(manage){<label class="schedule-filter">Status filter<select [value]="scheduleFilter()" (change)="scheduleFilter.set($any($event.target).value)"><option value="">All statuses</option>@for(status of appointmentStatus;track status){<option>{{status}}</option>}</select></label>}
+  <clinic-data-table label="Clinic records"><table>
+    <thead>
+      <tr>
+        <th>Time</th>
+        <th>Patient</th>
+        <th>Type</th>
+        <th>Doctor</th><th>Specialization</th>
+        <th>Status</th>
+        @if (manage) {
+          <th>Manage</th>
+        }
+      </tr>
+    </thead>
+    <tbody>
+      @for (record of records; track record.id) {
+        <tr>
+          <td>{{ formatTime(record.startsAt) }}</td>
+          <td>{{ record.patient }}</td>
+          <td>{{ record.type }}</td>
+          <td>{{record.doctorName || '—'}}</td><td>{{ record.specialty }}</td>
+          <td>
+            <span class="pill" [attr.data-status]="record.status">{{ record.status }}</span>
+          </td>
+          @if (manage) {
+            <td>
+              @if (!['Completed', 'Cancelled', 'No Show'].includes(record.status)) {
+                <button type="button" class="link" (click)="appointmentEdit.set(record)">
+                  Manage
+                </button>
+              }
+            </td>
+          }
+        </tr>
+      } @empty {
+        <tr>
+          <td [attr.colspan]="manage ? 7 : 6">No appointments.</td>
+        </tr>
+      }
+    </tbody>
+  </table></clinic-data-table>
+</ng-template>
+
+<ng-template #followUpTable let-records>
+  <clinic-data-table label="Clinic records"><table>
+    <thead>
+      <tr>
+        <th>Due date</th>
+        <th>Type</th>
+        <th>Patient</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (item of records; track item.id) {
+        <tr>
+          <td>{{ item.dueOn }}</td>
+          <td>{{ item.type }}</td>
+          <td>{{ item.patient }}</td>
+        </tr>
+      } @empty {
+        <tr>
+          <td colspan="3">No upcoming follow-ups.</td>
+        </tr>
+      }
+    </tbody>
+  </table></clinic-data-table>
+</ng-template>

@@ -1,249 +1,640 @@
-import { Component, ElementRef, computed, effect, signal, viewChild } from '@angular/core';
+import { CrudModal } from './crud-modal';
+import { RecordDirectory } from './record-directory';
+import { FieldFeedback } from './field-feedback';
+import { ConfirmAction, ClinicConfirm } from './clinic-confirm';
+import { ClinicIcon, ClinicDataTable, DisplayPreferences } from './clinic-ui';
+import { ClinicDashboard } from './clinic-dashboard';
+import { ClinicCalendar } from './clinic-calendar';
+import {
+  Component,
+
+  ViewEncapsulation,
+  computed,
+
+  inject,
+  signal,
+
+} from '@angular/core';
+import { UpiPanel } from './upi';
+import { CareMode, PatientCare } from './patient-care';
+import { DentalChart } from './dental-chart';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { catchError, debounceTime, distinctUntilChanged, of, switchMap } from 'rxjs';
+import {
+  AncRecord,
+  Appointment,
+  ClinicApi,
+  ClinicCredentials,
+  Dashboard,
+  FollowUp,
+  Patient,
+  PregnancyProfile,
+  Session,
+} from './clinic-api';
+
+const today = () =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+const daysBetween = (start: string, end: string) =>
+  Math.floor((Date.parse(end) - Date.parse(start)) / 86400000);
+const blankVisit = (): AncRecord => ({
+  date: today(),
+  type: 'ANC Checkup',
+  complaints: '',
+  weight: null,
+  bloodPressure: '',
+  pulse: null,
+  temperature: null,
+  hemoglobin: null,
+  urineProtein: '',
+  urineSugar: '',
+  fetalAssessment: '',
+  examination: '',
+  diagnosis: '',
+  advice: '',
+  nextVisit: null,
+  highRiskReview: false,
+  completed: false,
+});
 
 @Component({
   selector: 'app-root',
-  imports: [FormsModule],
+  hostDirectives: [FieldFeedback],
+  imports: [CrudModal, RecordDirectory, ClinicConfirm, ClinicDashboard, ClinicIcon, ClinicDataTable, ClinicCalendar, FormsModule, NgTemplateOutlet, DentalChart, PatientCare, UpiPanel],
+  encapsulation: ViewEncapsulation.None,
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })
 export class App {
-  protected readonly page = signal(location.hash.slice(1) || 'Dashboard');
-  protected readonly sidebar = signal(false);
-  protected readonly query = signal('');
-  protected readonly filtered = computed(() => {
-    const query = this.query().trim().toLowerCase();
-    return query.length > 0 && 'ananya mehta pat-100234 9876543210'.includes(query);
+  private readonly confirmAction = inject(ConfirmAction);
+  private readonly api = inject(ClinicApi);
+  private readonly credentials = inject(ClinicCredentials);
+  protected readonly ui = inject(DisplayPreferences);
+  protected readonly popover = signal('');
+  protected readonly seen = signal<string[]>([]);
+  protected readonly alerts = computed(() => (this.dashboard()?.appointments ?? []).filter(a=>!['Cancelled','Completed','No Show'].includes(a.status)));
+  protected readonly unread = computed(() => this.alerts().filter(a=>!this.seen().includes(a.id)).length);
+  protected openMenu(key:string) {
+    this.popover.update(old=>old===key?'':key);
+    if(key==='alerts')this.seen.set(this.alerts().map(a=>a.id));
+  }
+  protected navLabel(value:string) {
+    const hi:Record<string,string>={Dashboard:'डैशबोर्ड',Patients:'मरीज़',Appointments:'अपॉइंटमेंट',Visits:'परामर्श',Prescriptions:'प्रिस्क्रिप्शन',Billing:'बिलिंग',Reports:'रिपोर्ट',Settings:'सेटिंग्स','Follow-ups':'फ़ॉलो-अप','Dental Chart':'डेंटल चार्ट','Pregnancy Tracking':'गर्भावस्था ट्रैकिंग'};
+    return this.ui.locale()==='hi-IN' ? hi[value] ?? value : value;
+  }
+  protected readonly groups = computed(()=>{
+    const modules=this.session()?.modules??[];
+    return [{title:'Workspace',items:modules.filter(m=>m.core&&!['Billing','Reports','Settings'].includes(m.name))},
+      {title:'Specialty care',items:modules.filter(m=>!m.core)},
+      {title:'Management',items:modules.filter(m=>['Billing','Reports','Settings'].includes(m.name))}].filter(g=>g.items.length);
   });
+  protected readonly query = signal('');
+  protected readonly results = signal<Patient[]>([]);
+  protected readonly session = signal<Session | null>(null);
+  protected readonly page = signal(this.hashPage());
+  protected readonly sidebar = signal(false);
   protected readonly message = signal('');
-  protected readonly activeTab = signal('Pregnancy Tracking');
-  protected readonly completed = signal(false);
-  protected readonly primary = [
-    ['⌂', 'Dashboard'],
-    ['♙', 'Patients'],
-    ['▦', 'Appointments'],
-    ['♧', 'Visits'],
-    ['℞', 'Prescriptions'],
-    ['▤', 'Billing'],
-    ['▥', 'Reports'],
+  protected readonly authMode = signal<'login' | 'setup'>('login');
+  protected readonly busy = signal(false);
+  protected readonly dashboard = signal<Dashboard | null>(null);
+  protected readonly patients = signal<Patient[]>([]);
+  protected readonly directorySort = signal('name');
+  protected readonly scheduleFilter = signal('');
+  protected readonly visibleAppointments = computed(()=>this.appointments().filter(a=>!this.scheduleFilter()||a.status===this.scheduleFilter()));
+  protected readonly directoryFilter = signal('');
+  private directoryVersion = 0;
+  protected filterDirectory(value:string){ this.directoryFilter.set(value); this.loadPatients(1); }
+  protected readonly patientPage = signal(1);
+  protected readonly patientCount = signal(0);
+  protected readonly directoryPage=computed<'Patients'|'Appointments'|'Billing'|null>(()=>{const p=this.page();return (p==='Patients'||p==='Appointments'||p==='Billing')&&this.session()?.modules.some(m=>m.name===p)?p:null;});
+  protected readonly bookingPatient=signal<Patient|null>(null);
+  protected directoryMove(event:{page:string;patient:Patient}){this.navigate(event.page);if(event.page==='Appointments')this.bookingPatient.set(event.patient);else this.openPatient(event.patient);}
+  protected readonly careMode = computed<CareMode | null>(() => {
+    const page = this.page();
+    if (!this.session()?.modules.some((module) => module.name === page)) return null;
+    return page === 'Visits' || page === 'Prescriptions' || page === 'Patient Reports' || page === 'Billing' ? page : null;
+  });
+  protected readonly collectionReport = signal<{
+    from: string;
+    to: string;
+    methods: { method: string; amount: number; count: number }[];
+    collected: number;
+    pending: number;
+  } | null>(null);
+  protected readonly followUps = signal<FollowUp[]>([]);
+  protected readonly appointments = signal<Appointment[]>([]);
+  protected readonly doctors = signal<{ id: string; displayName: string }[]>([]);
+  protected readonly appointmentStatus = [
+    'Scheduled',
+    'Confirmed',
+    'Waiting',
+    'In Progress',
+    'Completed',
+    'Cancelled',
+    'No Show',
   ];
-  protected readonly obstetrics = [
-    ['♙', 'Pregnancy Tracking'],
-    ['♡', 'ANC Checkups'],
-    ['▣', 'Sonography / USG Records'],
-    ['♙', 'Delivery Records'],
-    ['♧', 'Postnatal Care'],
+  protected readonly appointmentEdit = signal<Appointment | null>(null);
+  protected readonly selected = signal<Patient | null>(null);
+  protected readonly pregnancyProfile = signal<PregnancyProfile | null>(null);
+  protected readonly visit = signal(blankVisit());
+  protected readonly specialties = [
+    'general',
+    'gynecology',
+    'dental',
+    'pediatrics',
+    'orthopedics',
+    'dermatology',
+    'ent',
+    'ophthalmology',
+    'physiotherapy',
+    'homeopathy',
+    'ayurveda',
+    'other',
   ];
-  protected readonly clinicalPrimary = [
-    ...this.primary.slice(0, 5),
-    ['♧', 'Follow-ups'],
-    ...this.primary.slice(5),
-  ];
-  protected readonly clinicalObstetrics = [
-    ['♙', 'Gynecology Dashboard'],
-    ['♧', 'Menstrual History'],
-    ['♧', 'Obstetric History'],
-    ['♙', 'Pregnancy Registration'],
-    ...this.obstetrics.slice(0, 3),
-    ['▤', 'Laboratory Investigations'],
-    ...this.obstetrics.slice(3),
-    ['♙', 'Newborn Records'],
-    ['♡', 'Infertility Management'],
-  ];
-  protected readonly sections = [
-    'Overview',
-    'Medical History',
-    'Visits',
-    'Menstrual History',
-    'Obstetric History',
-    'Pregnancy Tracking',
-    'ANC Records',
-    'Sonography Reports',
-    'Laboratory Reports',
-    'Delivery History',
-    'Postnatal History',
-    'Documents',
-    'Payments',
-  ];
-  protected readonly stats = [
-    ['▦', 'Today’s Appointments', '24', '↑ +20% vs yesterday', 'blue'],
-    ['♟', 'Today’s Patients', '18', '↑ +12% vs yesterday', 'mint'],
-    ['♙', 'Active Pregnancies', '57', '↑ +5% vs last month', 'pink'],
-    ['♡', 'ANC Checkups (Today)', '12', '↑ +33% vs yesterday', 'purple'],
-    ['▤', 'Pending Payments', '₹ 18,500', '↓ −10% vs last month', 'gold'],
-    ['▱', 'Monthly Revenue', '₹ 4,82,000', '↑ +16% vs last month', 'green'],
-  ];
-  protected readonly appointments = [
-    ['09:00 AM', 'Consultation', 'Gynecology', 'Completed'],
-    ['09:30 AM', 'ANC Checkup', 'Obstetrics', 'In Progress'],
-    ['10:00 AM', 'General Consultation', 'General Medicine', 'Waiting'],
-    ['10:30 AM', 'Pregnancy Follow-up', 'Obstetrics', 'Scheduled'],
-    ['11:00 AM', 'Consultation', 'Gynecology', 'Scheduled'],
-  ];
-  protected readonly followups = [
-    ['Feb 02, 2025', 'ANC Follow-up', 'Pregnancy', '8'],
-    ['Feb 03, 2025', 'Sonography Review', 'Investigation', '5'],
-    ['Feb 04, 2025', 'Postnatal Follow-up', 'Postnatal Care', '3'],
-    ['Feb 05, 2025', 'Infertility Follow-up', 'Infertility', '4'],
-    ['Feb 07, 2025', 'Routine Follow-up', 'Gynecology', '6'],
-  ];
-  protected readonly workflow = [
-    ['♙', 'Patient Registration', '05 Oct 2024'],
-    ['♧', 'Gynecology Consultation', '05 Oct 2024'],
-    ['▤', 'Pregnancy Registration', '10 Oct 2024'],
-    ['▦', 'Pregnancy Tracking', 'Ongoing'],
-    ['♡', 'ANC Checkups', '3 / 4 Completed'],
-    ['▣', 'Sonography & Lab Reports', '2 Reports'],
-    ['▱', 'Delivery Management', 'Planned'],
-    ['♧', 'Newborn Management', 'Pending'],
-    ['♡', 'Postnatal Care', 'Pending'],
-  ];
-  protected readonly indicators = [
-    ['▦', 'LMP', '03 Aug 2024', ''],
-    ['□', 'EDD', '10 May 2025', ''],
-    ['♙', 'Gestational Age', '28 Weeks 3 Days', ''],
-    ['▱', 'Trimester', 'Third Trimester', ''],
-    ['⚠', 'Risk Classification', 'Moderate Risk', 'risk'],
-    ['▦', 'Next ANC Date', '28 Feb 2025', 'next'],
-  ];
-  protected readonly summary = [
-    ['Pregnancy ID', 'PRG-000458'],
-    ['Registration Date', '10 Oct 2024'],
-    ['Current GA', '28 Weeks 3 Days'],
-    ['Estimated Delivery Date (EDD)', '10 May 2025'],
-    ['Pregnancy Type', 'Single Pregnancy'],
-    ['Gravida / Para', 'G2 P1 A0 L1'],
-    ['Previous Delivery', '15 Mar 2022 (NVD)'],
-    ['Risk Factors', 'Mild Anemia'],
-    ['Assigned Doctor', 'Dr. Priya Sharma'],
-  ];
-  protected readonly visit = signal(this.readVisit());
-  protected readonly pregnancy = computed(() =>
-    ['Pregnancy Tracking', 'Patients', 'ANC Checkups'].includes(this.page()),
+  protected readonly setupSpecialties = signal(['general']);
+  protected readonly pregnancyModule = computed(() =>
+    this.session()?.modules.some((module) => module.code === 'pregnancy'),
   );
+  protected readonly dentalModule = computed(() =>
+    this.session()?.modules.some((module) => module.code === 'dental-chart'),
+  );
+  protected readonly registryModules = computed(
+    () => this.session()?.modules.filter((module) => module.core) ?? [],
+  );
+  protected readonly profileModules = computed(()=>this.session()?.modules.filter(m=>['Visits','Prescriptions','Patient Reports','Dental Chart','Pregnancy Tracking','Billing'].includes(m.name)) ?? []);
+  protected patientSection(page:string) {
+    const patient=this.selected(); if(!patient)return;
+    this.navigate(page);
+    this.openPatient(patient);
+  }
+  protected readonly currentPregnancy = computed(() => this.pregnancyProfile()?.pregnancies[0]);
+  protected readonly visits = computed(() => this.pregnancyProfile()?.visits ?? []);
+  protected readonly gestationDays = computed(() => {
+    const current = this.currentPregnancy();
+    return current ? Math.max(0, daysBetween(current.lmp, this.visit().date || today())) : 0;
+  });
+  protected readonly age = computed(() => {
+    const patient = this.selected();
+    if (!patient) return 0;
+    const now = today();
+    return (
+      +now.slice(0, 4) -
+      +patient.dateOfBirth.slice(0, 4) -
+      Number(now.slice(5) < patient.dateOfBirth.slice(5))
+    );
+  });
+  protected readonly ga = computed(
+    () => Math.floor(this.gestationDays() / 7) + ' weeks ' + (this.gestationDays() % 7) + ' days',
+  );
+  protected readonly timeline = computed(() => {
+    const current = this.currentPregnancy();
+    if (!current) return [];
+    const completed = this.visits().filter((record) => record.completed).length;
+    return [
+      ['Patients', 'Patient Registration', this.selected()?.number ?? '', 'done'],
+      ['clipboard-list', 'Pregnancy Registration', current.registeredOn, 'done'],
+      [
+        'calendar-days',
+        'Pregnancy Tracking',
+        current.isActive ? 'Ongoing' : 'Historical',
+        current.isActive ? 'active' : 'done',
+      ],
+      ['heart-pulse', 'ANC Checkups', completed + ' completed', completed ? 'done' : 'pending'],
+    ];
+  });
 
-  private readonly trend = viewChild<ElementRef<HTMLCanvasElement>>('trend');
+  protected chooseAnother() {
+    this.selected.set(null);
+    this.pregnancyProfile.set(null);
+    this.visit.set(blankVisit());
+    this.selectionRequest++;
+    history.replaceState(null, '');
+  }
+
+  protected readonly indicators = computed(() => {
+    const current = this.currentPregnancy();
+    if (!current) return [];
+    const days = this.gestationDays();
+    return [
+      ['▦', 'LMP', current.lmp, ''],
+      ['▦', 'EDD', current.expectedDelivery, ''],
+      ['♙', 'Gestational Age', this.ga(), ''],
+      [
+        '▱',
+        'Trimester',
+        days < 98 ? 'First trimester' : days < 196 ? 'Second trimester' : 'Third trimester',
+        '',
+      ],
+      ['⚠', 'Risk Classification', current.risk, 'risk'],
+      [
+        '▦',
+        'Next ANC Date',
+        this.visits().find((visit) => visit.completed && visit.nextVisit)?.nextVisit ??
+          'Unscheduled',
+        'next',
+      ],
+    ];
+  });
+
+  private selectionRequest = 0;
+  private refreshTimer?: ReturnType<typeof setTimeout>;
+
+  protected readonly checkoutToken = location.hash.startsWith('#pay/') ? location.hash.slice(5) : '';
 
   constructor() {
-    effect(() => {
-      const canvas = this.trend()?.nativeElement;
-      if (canvas) this.drawTrend(canvas);
+    if (this.checkoutToken) return;
+    this.refreshSession(true);
+    addEventListener('hashchange', () => {
+      this.page.set(this.hashPage());
+      if (this.session()) this.loadPage();
     });
-    addEventListener('hashchange', () =>
-      this.page.set(decodeURIComponent(location.hash.slice(1)) || 'Dashboard'),
-    );
-    this.page.set(decodeURIComponent(location.hash.slice(1)) || 'Dashboard');
-    this.completed.set(localStorage.getItem('clinic-demo-visit-status') === 'complete');
+    toObservable(this.query)
+      .pipe(
+        debounceTime(250),
+        distinctUntilChanged(),
+        switchMap((query) =>
+          query.trim().length >= 2
+            ? this.api.search(query.trim()).pipe(catchError(() => of({ patients: [] })))
+            : of({ patients: [] }),
+        ),
+        takeUntilDestroyed(),
+      )
+      .subscribe((result) => this.results.set(result.patients));
+
   }
 
-  protected toggleSidebar(): void {
-    this.sidebar.update((open) => !open);
+  private hashPage() {
+    try {
+      return decodeURIComponent(location.hash.slice(1)) || 'Dashboard';
+    } catch {
+      return 'Dashboard';
+    }
   }
 
-  protected navigate(page: string): void {
+  protected navigate(page: string) {
+    this.popover.set('');
+    if(page!==this.page())this.directoryFilter.set('');
+    this.bookingPatient.set(null);
     this.page.set(page);
     this.sidebar.set(false);
     this.query.set('');
     this.message.set('');
-    this.activeTab.set('Pregnancy Tracking');
-    location.hash = encodeURIComponent(page);
+    if (this.hashPage() !== page) location.hash = encodeURIComponent(page);
+    else this.loadPage();
   }
 
-  protected setField(key: string, value: string | boolean): void {
-    this.visit.update((visit) => ({ ...visit, [key]: value }));
+  protected toggleSidebar() {
+    this.sidebar.update((open) => !open);
   }
 
-  protected save(form: HTMLFormElement, complete: boolean): void {
-    if (complete && !form.reportValidity()) return;
-    localStorage.setItem('clinic-demo-visit', JSON.stringify(this.visit()));
-    localStorage.setItem('clinic-demo-visit-status', complete ? 'complete' : 'draft');
-    this.completed.set(complete);
-    this.message.set(
-      complete ? 'Demo visit completed on this device.' : 'Demo draft saved on this device.',
+  protected toggleSpecialty(specialty: string) {
+    this.setupSpecialties.update((values) =>
+      values.includes(specialty)
+        ? values.filter((value) => value !== specialty)
+        : [...values, specialty],
     );
   }
 
-  protected drawTrend(canvas: HTMLCanvasElement): void {
-    const context = canvas.getContext('2d');
-    if (!context) return;
-    const width = canvas.width;
-    const height = canvas.height;
-    const left = 37;
-    const right = width - 14;
-    const bottom = height - 28;
-    const top = 10;
-    context.font = '12px system-ui';
-    context.fillStyle = '#233655';
-    for (let tick = 0; tick <= 30; tick += 5) {
-      const y = bottom - (tick / 30) * (bottom - top);
-      context.strokeStyle = '#dee7f1';
-      context.beginPath();
-      context.moveTo(left, y);
-      context.lineTo(right, y);
-      context.stroke();
-      context.fillText(String(tick), 8, y + 4);
+  protected authenticate(form: HTMLFormElement) {
+    if (!form.reportValidity() || this.busy()) return;
+    const values = Object.fromEntries(new FormData(form));
+    this.busy.set(true);
+    this.message.set('');
+    if (this.authMode() === 'setup') {
+      this.api
+        .post('/auth/setup', {
+          ...values,
+          specialties: this.setupSpecialties(),
+          enablePregnancy: this.setupSpecialties().includes('gynecology'),
+        })
+        .subscribe({
+          next: () => {
+            this.authMode.set('login');
+            this.busy.set(false);
+            this.message.set('Clinic created. Sign in with your administrator account.');
+          },
+          error: (error) => this.fail(error),
+        });
+      return;
     }
-    const point = (index: number, value: number) =>
-      [left + (index * (right - left)) / 13, bottom - (value / 30) * (bottom - top)] as const;
-    for (let index = 0; index < 14; index += 2) {
-      context.fillText('Jan ' + (18 + index), point(index, 0)[0] - 14, bottom + 20);
-    }
-    const series = [
-      {
-        values: [14, 16, 14, 17, 15, 16, 18, 15, 19, 16, 18, 21, 19, 23],
-        color: '#087cf2',
-        fill: '#087cf222',
+    this.api.post<{ accessToken: string }>('/auth/login', values).subscribe({
+      next: (result) => {
+        this.acceptToken(result.accessToken);
+        this.loadSession();
       },
-      {
-        values: [8, 10, 8, 11, 10, 11, 12, 10, 13, 10, 12, 14, 11, 15],
-        color: '#08aeaf',
-        fill: '#08aeaf33',
-      },
-    ];
-    for (const trace of series) {
-      const points = trace.values.map((value, index) => point(index, value));
-      context.beginPath();
-      points.forEach(([x, y], index) => (index ? context.lineTo(x, y) : context.moveTo(x, y)));
-      context.strokeStyle = trace.color;
-      context.lineWidth = 3;
-      context.stroke();
-      context.lineTo(right, bottom);
-      context.lineTo(left, bottom);
-      context.closePath();
-      context.fillStyle = trace.fill;
-      context.fill();
-      context.fillStyle = trace.color;
-      for (const [x, y] of points) {
-        context.beginPath();
-        context.arc(x, y, 4, 0, 2 * Math.PI);
-        context.fill();
-      }
-    }
+      error: (error) => this.fail(error),
+    });
   }
 
-  private readVisit(): Record<string, string | boolean> {
-    const defaults = {
-      type: 'ANC Checkup',
-      date: '2025-02-18',
-      complaints: 'Routine ANC checkup, no major complaints.',
-      weight: '62.5',
-      bp: '110 / 70',
-      pulse: '82',
-      temperature: '36.9',
-      hb: '10.8',
-      protein: 'Negative',
-      sugar: 'Negative',
-      fetal: 'Fetal Heart Rate: 144 bpm, Fetal Movements: Present.',
-      exam: 'Uterus corresponding to gestational age, no tenderness, no edema.',
-      diagnosis: 'Normal Antenatal Checkup (Z34.9)',
-      advice: 'Continue iron and calcium. Adequate rest, balanced diet, hydration.',
-      next: '2025-02-28',
-      risk: false,
-    };
-    try {
-      return { ...defaults, ...JSON.parse(localStorage.getItem('clinic-demo-visit') || '{}') };
-    } catch {
-      return defaults;
-    }
+  protected logout() {
+    this.api.post('/auth/logout', {}).subscribe({
+      next: () => this.clearSession(),
+      error: (error) => (error.status === 401 ? this.clearSession() : this.fail(error)),
+    });
   }
+
+  private clearSession() {
+    clearTimeout(this.refreshTimer);
+    history.replaceState(null, '');
+    this.credentials.clear();
+    this.message.set('');
+    this.busy.set(false);
+    this.session.set(null);
+    this.selected.set(null);
+    this.pregnancyProfile.set(null);
+    this.visit.set(blankVisit());
+    this.results.set([]);
+    this.patients.set([]);
+    this.followUps.set([]);
+    this.appointments.set([]);
+    this.doctors.set([]);
+    this.appointmentEdit.set(null);
+    this.dashboard.set(null);
+    this.seen.set([]);
+    this.popover.set('');
+    this.collectionReport.set(null);
+    this.query.set('');
+    this.selectionRequest++;
+  }
+
+  private acceptToken(accessToken: string) {
+    this.credentials.token.set(accessToken);
+    clearTimeout(this.refreshTimer);
+    this.refreshTimer = setTimeout(() => this.refreshSession(false), 12 * 60 * 1000);
+  }
+
+  private refreshSession(initial: boolean) {
+    if (initial) this.busy.set(true);
+    this.api.post<{ accessToken: string }>('/auth/refresh', {}).subscribe({
+      next: (result) => {
+        this.acceptToken(result.accessToken);
+        if (initial) this.loadSession();
+      },
+      error: (error) => {
+        this.busy.set(false);
+        if (!initial) {
+          if (error.status === 401 || error.status === 409) {
+            this.clearSession();
+            this.message.set('Your session expired. Sign in again.');
+          } else {
+            this.refreshTimer = setTimeout(() => this.refreshSession(false), 30_000);
+          }
+        }
+      },
+    });
+  }
+
+  private loadSession() {
+    this.api.get<Session>('/auth/session').subscribe({
+      next: (session) => {
+        this.session.set(session);
+        this.busy.set(false);
+        if (!session.modules.some((module) => module.name === this.page()))
+          this.navigate('Dashboard');
+        else {
+          this.loadPage();
+          const patientId = history.state?.patientId;
+          if (
+            (['Pregnancy Tracking', 'Dental Chart'].includes(this.page()) || this.careMode()) &&
+            typeof patientId === 'string' &&
+            !this.selected()
+          ) {
+            this.api.get<Patient>('/patients/' + encodeURIComponent(patientId)).subscribe({
+              next: (patient) => this.openPatient(patient),
+              error: (error) => this.fail(error),
+            });
+          }
+        }
+      },
+      error: (error) => this.fail(error),
+    });
+  }
+
+  protected readonly staffDialog=signal(false);
+  protected readonly clinicStaff=signal<{id:string;displayName:string;email:string;clinicRole:string}[]>([]);
+  private loadPage() {
+    if(this.page()==='Settings' && this.session()?.clinicRole==='Clinic Admin')
+      this.api.get<ReturnType<typeof this.clinicStaff>>('/directory/users').subscribe({next:rows=>this.clinicStaff.set(rows),error:e=>this.fail(e)});
+    if (!this.session()?.modules.some((module) => module.name === this.page())) return;
+    if (this.page() === 'Dashboard')
+      this.api.get<Dashboard>('/dashboard').subscribe({
+        next: (dashboard) => this.dashboard.set(dashboard),
+        error: (error) => this.fail(error),
+      });
+    if (
+      this.page() === 'Patients' ||
+      this.page() === 'Pregnancy Tracking' ||
+      this.page() === 'Appointments' ||
+      this.page() === 'Dental Chart' ||
+      this.careMode()
+    )
+      this.loadPatients(1);
+    if (this.page() === 'Appointments') {
+      this.loadAppointments();
+      this.api.get<{ id: string; displayName: string }[]>('/doctors').subscribe({
+        next: (doctors) => this.doctors.set(doctors),
+        error: (error) => this.fail(error),
+      });
+    }
+    if (this.page() === 'Reports') this.loadCollections();
+    if (this.page() === 'Follow-ups')
+      this.api.get<FollowUp[]>('/follow-ups').subscribe({
+        next: (results) => this.followUps.set(results),
+        error: (error) => this.fail(error),
+      });
+  }
+
+  protected loadCollections(form?: HTMLFormElement) {
+    const query: Record<string, string> = {};
+    if (form) {
+      for (const [name, value] of new FormData(form)) if (value) query[name] = String(value);
+    }
+    this.api
+      .get<NonNullable<ReturnType<typeof this.collectionReport>>>('/reports/collections', query)
+      .subscribe({
+        next: (report) => this.collectionReport.set(report),
+        error: (error) => this.fail(error),
+      });
+  }
+
+  protected loadPatients(page: number) {
+    const version = ++this.directoryVersion;
+    this.api.search(this.directoryFilter(), page,this.directorySort()).subscribe({
+      next: (result) => {
+        if(version!==this.directoryVersion)return;
+        this.patients.set(result.patients);
+        this.patientCount.set(result.count);
+        this.patientPage.set(result.page);
+      },
+      error: (error) => this.fail(error),
+    });
+  }
+
+  private loadAppointments() {
+    this.api.get<Appointment[]>('/appointments').subscribe({
+      next: (records) => this.appointments.set(records),
+      error: (error) => this.fail(error),
+    });
+  }
+
+  protected openPatient(patient: Patient) {
+    this.selected.set(patient);
+    this.query.set('');
+    this.pregnancyProfile.set(null);
+    this.visit.set(blankVisit());
+    const request = ++this.selectionRequest;
+    const dental = this.page() === 'Dental Chart' && this.dentalModule();
+    const care = this.careMode();
+    this.navigate(
+      care ??
+        (dental ? 'Dental Chart' : this.pregnancyModule() ? 'Pregnancy Tracking' : 'Patients'),
+    );
+    if(this.page()==='Patients'||this.page()==='Billing')this.bookingPatient.set(patient);
+    if (dental || care || this.pregnancyModule())
+      history.replaceState({ patientId: patient.id }, '');
+    if (dental || care || !this.pregnancyModule()) return;
+    this.api.get<PregnancyProfile>('/pregnancies/patient/' + patient.id).subscribe({
+      next: (profile) => {
+        if (request !== this.selectionRequest) return;
+        this.pregnancyProfile.set(profile);
+        this.visit.set(profile.visits.find((record) => !record.completed) ?? blankVisit());
+      },
+      error: (error) => {
+        if (request === this.selectionRequest) this.fail(error);
+      },
+    });
+  }
+
+  protected async manageAppointment(form: HTMLFormElement) {
+    const record = this.appointmentEdit();
+    if (!record || !form.reportValidity() || this.busy()) return;
+    const fields = new FormData(form);
+    const startsAt = fields.get('startsAt');
+    const status = fields.get('status');
+    if (status === 'Cancelled' && !await this.confirmAction.ask('Cancel this appointment?')) return;
+    this.busy.set(true);
+    this.api
+      .put('/appointments/' + record.id, {
+        startsAt: startsAt ? String(startsAt) + ':00+05:30' : null,
+        version: record.version,
+        status,
+      })
+      .subscribe({
+        next: () => {
+          this.busy.set(false);
+          this.appointmentEdit.set(null);
+          this.loadAppointments();
+          this.message.set('Appointment updated.');
+        },
+        error: (error) => this.fail(error),
+      });
+  }
+
+  protected async saveBrand(form:HTMLFormElement){
+    if(!form.reportValidity()||this.busy())return;
+    const d=new FormData(form);const file=d.get('logo') as File;let logo=this.session()?.logo;
+    if(file?.size){if(file.size>250000){this.message.set('Choose a PNG smaller than 250 KB.');return;}
+      logo=await new Promise<string>((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result));r.onerror=no;r.readAsDataURL(file);});}
+    this.busy.set(true);
+    this.api.put('/settings/branding',{...Object.fromEntries(d),logo}).subscribe({next:()=>{this.busy.set(false);this.loadSession();this.message.set('Document settings saved.');},error:e=>this.fail(e)});
+  }
+  protected submitRecord(path: string, form: HTMLFormElement) {
+    if (!form.reportValidity() || this.busy()) return;
+    const values = Object.fromEntries(new FormData(form));
+    const payload =
+      path === '/appointments'
+        ? { ...values, startsAt: String(values['startsAt']) + ':00+05:30' }
+        : path === '/pregnancies'
+          ? { ...values, patientId: this.selected()?.id }
+          : values;
+    this.busy.set(true);
+    this.api.post(path, payload).subscribe({
+      next: () => {
+        this.busy.set(false);
+        form.reset();
+        if(path==='/users')this.staffDialog.set(false);
+        if (path === '/pregnancies' && this.selected()) this.openPatient(this.selected()!);
+        else this.loadPage();
+        this.message.set('Record saved.');
+      },
+      error: (error) => this.fail(error),
+    });
+  }
+
+  protected changeModules(module: 'pregnancy' | 'dental', enabled: boolean) {
+    const enablePregnancy = module === 'pregnancy' ? enabled : this.session()?.pregnancyEnabled;
+    const enableDental = module === 'dental' ? enabled : this.session()?.dentalEnabled;
+    this.api.put('/settings/modules', { enablePregnancy, enableDental }).subscribe({
+      next: () => {
+        this.loadSession();
+        this.message.set('Module settings saved.');
+      },
+      error: (error) => this.fail(error),
+    });
+  }
+
+  protected setField(key: keyof AncRecord, value: string | number | boolean | null) {
+    this.visit.update((record) => ({ ...record, [key]: value }));
+  }
+
+  protected save(form: HTMLFormElement, complete: boolean) {
+    const pregnancy = this.currentPregnancy();
+    if (!pregnancy || this.busy() || (complete && !form.reportValidity())) return;
+    const source = this.visit();
+    this.busy.set(true);
+    this.api
+      .put<{ id: string; version: string; completed: boolean }>(
+        '/pregnancies/' + pregnancy.id + '/anc',
+        {
+          ...source,
+          completed: complete,
+          nextVisit: source.nextVisit || null,
+          weight: this.numberOrNull(source.weight),
+          pulse: this.numberOrNull(source.pulse),
+          temperature: this.numberOrNull(source.temperature),
+          hemoglobin: this.numberOrNull(source.hemoglobin),
+        },
+      )
+      .subscribe({
+        next: (result) => {
+          this.busy.set(false);
+          if (this.currentPregnancy()?.id !== pregnancy.id) return;
+          if (complete) this.openPatient(this.selected()!);
+          else this.visit.set({ ...source, ...result });
+          this.message.set(complete ? 'ANC visit completed.' : 'ANC draft saved.');
+        },
+        error: (error) => this.fail(error),
+      });
+  }
+
+  private numberOrNull(value: number | string | null): number | null {
+    return value === null || value === '' ? null : Number(value);
+  }
+
+  protected formatTime(iso: string) {
+    return new Intl.DateTimeFormat(this.ui.locale(), {
+      timeZone: 'Asia/Kolkata',
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(new Date(iso));
+  }
+
+  private fail(error: { status?: number; error?: { error?: string } }) {
+    this.busy.set(false);
+    if (error.status === 401 && this.session()) {
+      this.clearSession();
+      this.message.set('Your session expired. Sign in again.');
+      return;
+    }
+    this.message.set(
+      error.error?.error ||
+        (error.status === 401
+          ? 'Sign-in details were rejected.'
+          : error.status === 403
+            ? 'You do not have access to this action.'
+            : 'The request failed. Try again.'),
+    );
+  }
+
 }

@@ -1,0 +1,106 @@
+<section class="card panel">
+  <h2>Dental Treatment Plans</h2>
+  @if (message()) {
+    <p role="status" class="status-message">{{ message() }}</p>
+  }
+  <details class="secondary">
+    <summary>Create a treatment plan</summary>
+    <form
+      #procedure
+      class="entry-form secondary"
+      (submit)="$event.preventDefault(); addProcedure(procedure)"
+    >
+      <label>FDI tooth number<input type="number" name="tooth" min="11" max="85" required /></label>
+      <label>Procedure<input name="procedure" maxlength="150" required /></label>
+      <label
+        >Planned sessions<input type="number" name="plannedSessions" min="1" max="50" required
+      /></label>
+      <label
+        >Estimated cost (₹)<input
+          type="number"
+          name="estimate"
+          min="0"
+          max="10000000"
+          step="0.01"
+          required
+      /></label>
+      <button type="submit" class="outline">Add procedure</button>
+    </form>
+    @if (procedures().length) {
+      <ul>
+        @for (item of procedures(); track $index) {
+          <li>
+            {{ item.tooth }} · {{ item.procedure }} · {{ item.plannedSessions }} sessions · ₹{{
+              item.estimate
+            }}
+            <button type="button" class="link" (click)="removeProcedure($index)">Remove</button>
+          </li>
+        }
+      </ul>
+      <form #plan class="entry-form secondary" (submit)="$event.preventDefault(); addPlan(plan)">
+        <label>Treatment start<input type="date" name="startsOn" required /></label>
+        <label>Expected completion<input type="date" name="expectedCompletion" /></label>
+        <label>Plan notes<textarea name="notes" maxlength="2000"></textarea></label>
+        <button type="submit" class="solid" [disabled]="pending()">Save treatment plan</button>
+      </form>
+    }
+  </details>
+  @for (treatment of treatments(); track treatment.plan.id) {
+    <details class="secondary">
+      <summary>
+        {{ treatment.plan.startsOn }} · {{ treatment.plan.items.length }} procedure(s)
+      </summary>
+      <p>{{ treatment.plan.notes }}</p>
+      <ul>
+        @for (item of treatment.plan.items; track $index) {
+          <li>
+            {{ item.tooth }} · {{ item.procedure }} · {{ item.plannedSessions }} sessions · ₹{{
+              item.estimate
+            }}
+          </li>
+        }
+      </ul>
+      <h2>Sessions</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Status</th>
+            <th>Notes</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (session of treatment.sessions; track session.id) {
+            <tr>
+              <td>{{ time(session.startsAt) }}</td>
+              <td>{{ session.status }}</td>
+              <td>{{ session.notes }}</td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="3">No sessions recorded.</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      <form
+        #session
+        class="entry-form secondary"
+        (submit)="$event.preventDefault(); addSession(treatment.plan.id, session)"
+      >
+        <label
+          >Session time (India Standard Time)<input type="datetime-local" name="startsAt" required
+        /></label>
+        <label
+          >Status<select name="status">
+            <option>Scheduled</option>
+            <option>Completed</option>
+            <option>Cancelled</option>
+          </select></label
+        >
+        <label>Session notes<textarea name="notes" maxlength="2000"></textarea></label>
+        <button type="submit" class="outline" [disabled]="pending()">Record session</button>
+      </form>
+    </details>
+  }
+</section>

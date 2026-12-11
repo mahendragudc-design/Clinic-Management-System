@@ -1,0 +1,29 @@
+.crud-header,.crud-list>header,.crud-toolbar,.crud-filters,.crud-pager,.crud-row-tools,.crud-dialog>header,.crud-dialog>footer{display:flex;align-items:center;gap:10px}
+.crud-header,.crud-list>header,.crud-dialog>header{justify-content:space-between}
+.crud-header{margin:0 0 16px}.crud-header p{margin:3px 0 0;color:var(--muted)}
+.crud-header .solid,.crud-dialog .solid,.crud-dialog .outline{padding:9px 16px}
+.crud-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:12px;margin-bottom:16px}
+.crud-stats section,.crud-list{border:1px solid var(--edge);border-radius:13px;background:var(--paper);box-shadow:var(--shadow)}
+.crud-stats section{padding:16px;display:grid;gap:4px}.crud-stats clinic-icon{font-size:18px;color:var(--brand)}.crud-stats span,.crud-pager,.crud-facts dt{color:var(--muted);font-size:13px}.crud-stats strong{font-size:26px;letter-spacing:-.04em}
+body .shell .crud-list{padding:18px;max-width:none}.crud-list>header{margin:0 0 15px}.crud-list>header>div{display:flex}
+.crud-list>header button,.crud-row-tools button,.crud-pager button,.crud-close,.crud-action-menu button{color:var(--brand);border:0;border-radius:8px;background:transparent;padding:7px}
+.crud-list button:hover,.crud-close:hover{background:var(--tint)}
+.crud-toolbar,.crud-filters{flex-wrap:wrap;margin-bottom:12px}
+.crud-search{flex:1;min-width:min(200px,100%);position:relative}.crud-search clinic-icon{position:absolute;top:13px;left:12px}
+body .shell .crud-search input{width:100%;padding-left:36px}
+.crud-toolbar input,.crud-toolbar select,.crud-filters input,.crud-filters select,.crud-form input,.crud-form select{min-height:42px}
+.crud-scroll{width:100%;overflow:auto}.crud-scroll table{min-width:760px}body .shell .crud-scroll td{min-height:48px;padding:13px 9px}
+.crud-row-tools{gap:1px}.crud-row-tools button{font-size:16px}
+.crud-pager{justify-content:flex-end;flex-wrap:wrap;padding-top:16px}.crud-pager span{margin-right:auto}.crud-pager label{display:flex;align-items:center;gap:6px}.crud-pager button[aria-current=page]{background:#007f86;color:white}.crud-pager button:disabled{opacity:.4}
+.action-dismiss{position:fixed;inset:0;z-index:10;background:transparent;border:0}
+.crud-action-menu{position:fixed;z-index:11;display:grid;min-width:180px;max-height:85dvh;overflow:auto;padding:6px;background:var(--paper);border:1px solid var(--edge);border-radius:10px;box-shadow:0 6px 30px #10213d24}
+.crud-action-menu button{text-align:left;color:var(--ink);min-height:36px}.crud-action-menu button:hover{background:var(--tint)}
+.crud-dialog{width:min(800px,calc(100vw - 22px));max-height:90dvh;overflow:auto;border:1px solid var(--edge);border-radius:14px;padding:0;background:var(--paper);color:var(--ink);box-shadow:0 18px 65px #10213d40}
+.crud-dialog::backdrop{background:#071e35a8}.crud-dialog>header,.crud-dialog>footer{background:var(--paper);padding:14px 20px;position:sticky;z-index:1}.crud-dialog>header{top:0;border-bottom:1px solid var(--edge)}.crud-dialog>footer{bottom:0;border-top:1px solid var(--edge);justify-content:flex-end}
+.crud-close{font-size:23px}.modal-content{padding:20px}.crud-form,.crud-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.crud-form label,.crud-filters label{display:grid;gap:5px}.crud-facts dd{margin:2px 0}.invoice-document p{padding:5px 0}
+.charge-editor{grid-column:1/-1}.charge-editor>div{display:grid;grid-template-columns:2fr 1fr auto;align-items:end;gap:8px;margin-bottom:12px}
+@media(min-width:1151px){body .shell,body .shell.clinical{grid-template-columns:248px minmax(0,1fr)}body .shell.menu-open{grid-template-columns:1fr}}
+@media(max-width:620px){.crud-header{align-items:flex-start;flex-wrap:wrap}.crud-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.crud-form,.crud-facts{grid-template-columns:1fr}.crud-pager span{width:100%}.modal-content{padding:14px}.charge-editor>div{grid-template-columns:1fr}.crud-action-menu{max-height:75dvh}}
+@media print{body:has(.invoice-document) *{visibility:hidden}body:has(.invoice-document) .invoice-document,body:has(.invoice-document) .invoice-document *{visibility:visible}.crud-dialog:has(.invoice-document){position:absolute;inset:0 auto auto 0;margin:0;width:100%;max-height:none;overflow:visible;box-shadow:none;border:0}.crud-dialog:has(.invoice-document)>header,.crud-dialog:has(.invoice-document)>footer{display:none}}
+

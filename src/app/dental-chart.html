@@ -1,0 +1,154 @@
+<section class="card panel">
+  <div class="panel-title">
+    <clinic-patient-heading [patient]="patient()"/>
+    <label
+      >Dentition
+      <select [ngModel]="dentition()" (ngModelChange)="switchDentition($event)">
+        <option>Adult</option>
+        <option>Primary</option>
+        <option>Mixed</option>
+      </select></label
+    >
+  </div>
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+  }
+  <div class="odontogram">
+    @for (group of groups(); track group[0]) {
+      <section class="jaw" [attr.aria-label]="group[0]">
+        <h3>{{ group[0] }}</h3>
+        <div class="teeth">
+          @for (tooth of group[1]; track tooth) {
+            <button
+              type="button"
+              class="tooth"
+              [class.marked]="toothHasFinding(tooth)"
+              [attr.aria-pressed]="selected().includes(tooth)"
+              [attr.aria-label]="
+                'Tooth ' + tooth + (toothHasFinding(tooth) ? ', finding recorded' : '')
+              "
+              (click)="toggleTooth(tooth)"
+            >
+              <svg viewBox="0 0 26 29" aria-hidden="true">
+                <path
+                  d="M5 2c3-1 5 1 8 1s5-2 8-1c4 1 5 5 4 9-1 3-3 5-4 10-1 3-2 6-4 6-2 0-2-8-4-8s-2 8-4 8-3-3-4-6c-1-5-3-7-4-10C0 7 1 3 5 2Z"
+                />
+              </svg>
+              <span>{{ tooth }}{{ toothHasFinding(tooth) ? ' •' : '' }}</span>
+            </button>
+          }
+        </div>
+      </section>
+    }
+  </div>
+  @if (catalog(); as choices) {
+    <form
+      #findingsForm
+      class="entry-form dental-entry"
+      (submit)="$event.preventDefault(); addFindings(findingsForm)"
+    >
+      <p>
+        {{
+          selected().length
+            ? 'Selected teeth · ' + selected().join(', ')
+            : 'Select one or more teeth.'
+        }}
+      </p>
+      <label
+        >Surface<select name="surface" required>
+          @for (surface of choices.surfaces; track surface) {
+            <option>{{ surface }}</option>
+          }
+        </select></label
+      >
+      <label
+        >Condition<select name="condition" required>
+          @for (condition of choices.conditions; track condition) {
+            <option>{{ condition }}</option>
+          }
+        </select></label
+      >
+      <label>Clinical notes<input name="notes" maxlength="2000" /></label>
+      <button type="submit" class="outline" [disabled]="!selected().length">Add finding</button>
+    </form>
+  }
+  @if (findings().length) {
+    <h3>Unsaved findings</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Tooth</th>
+          <th>Surface</th>
+          <th>Condition</th>
+          <th>Notes</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (finding of findings(); track finding.tooth + finding.surface) {
+          <tr>
+            <td>{{ finding.tooth }}</td>
+            <td>{{ finding.surface }}</td>
+            <td>{{ finding.condition }}</td>
+            <td>{{ finding.notes }}</td>
+            <td>
+              <button
+                type="button"
+                class="link"
+                [attr.aria-label]="'Remove finding for tooth ' + finding.tooth"
+                (click)="removeFinding(finding.tooth, finding.surface)"
+              >
+                Remove
+              </button>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    <button class="solid save-chart" type="button" [disabled]="saving()" (click)="save()">
+      Save chart snapshot
+    </button>
+  }
+</section>
+<section class="card panel secondary">
+  <h2>Chart history</h2>
+  @if (history(); as archive) {
+    @for (snapshot of archive.snapshots; track snapshot.id) {
+      <details>
+        <summary>
+          {{ snapshot.recordedAt.slice(0, 10) }} · {{ snapshot.dentition }} ·
+          {{ snapshot.findings.length }} findings
+        </summary>
+        <table>
+          <thead>
+            <tr>
+              <th>Tooth</th>
+              <th>Surface</th>
+              <th>Condition</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (finding of snapshot.findings; track finding.tooth + finding.surface) {
+              <tr>
+                <td>{{ finding.tooth }}</td>
+                <td>{{ finding.surface }}</td>
+                <td>{{ finding.condition }}</td>
+                <td>{{ finding.notes }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </details>
+    } @empty {
+      <p>No recorded chart snapshots.</p>
+    }
+    @if (archive.count > 10) {
+      <button class="link" [disabled]="page() <= 1" (click)="goToPage(page() - 1)">Previous</button>
+      <button class="link" [disabled]="page() * 10 >= archive.count" (click)="goToPage(page() + 1)">
+        Next
+      </button>
+    }
+  }
+</section>
+<clinic-dental-treatment [patientId]="patient().id" />

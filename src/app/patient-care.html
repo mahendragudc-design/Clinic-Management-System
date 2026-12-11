@@ -1,0 +1,240 @@
+<section class="card panel">
+  <clinic-patient-heading [patient]="patient()"/>
+  @if (message()) {
+    <p class="status-message" role="status">{{ message() }}</p>
+  }
+  @switch (mode()) {
+    @case ('Patient Reports'){<clinic-report-directory [patientId]="patient().id" [visits]="visits()"/>}
+    @case ('Visits') {
+      <form
+        #consultation
+        class="entry-form secondary"
+        (submit)="$event.preventDefault(); saveVisit(consultation, true)"
+      >
+        <h2>{{ edit().id ? 'Edit consultation draft' : 'New consultation' }}</h2>
+        <label>Medical history<input name="medicalHistory" maxlength="3000" [value]="edit().medicalHistory ?? ''"></label>
+        <label>Doctor notes<input name="doctorNotes" maxlength="3000" [value]="edit().doctorNotes ?? ''"></label>
+        <label>Blood pressure (mmHg)<input name="bloodPressure" maxlength="20" [value]="edit().bloodPressure ?? ''"></label>
+        <label>Temperature (°C)<input name="temperature" maxlength="12" [value]="edit().temperature ?? ''"></label>
+        <label>Weight (kg)<input name="weight" maxlength="12" [value]="edit().weight ?? ''"></label>
+        <label>Pulse (bpm)<input name="pulse" maxlength="12" [value]="edit().pulse ?? ''"></label>
+        <label>Appointment<select name="appointmentId"><option value="">Walk-in</option>@for(a of slots();track a.id){<option [value]="a.id" [selected]="edit().appointmentId===a.id">{{a.startsAt.slice(0,16)}} · {{a.type}}</option>}</select></label><label>Consultation fee (₹)<input type="number" name="fee" min="0" step=".01" [value]="edit().fee||0"></label>
+        <label>Date<input type="date" name="date" [value]="edit().date" required /></label>
+        <label
+          >Chief complaints<textarea
+            name="complaints"
+            [value]="edit().complaints"
+            maxlength="3000"
+          ></textarea>
+        </label>
+        <label
+          >Clinical examination<textarea
+            name="examination"
+            [value]="edit().examination"
+            maxlength="3000"
+          ></textarea>
+        </label>
+        <label
+          >Clinician-recorded diagnosis<textarea
+            name="diagnosis"
+            [value]="edit().diagnosis"
+            maxlength="3000"
+          ></textarea>
+        </label>
+        <label
+          >Treatment plan<textarea name="plan" [value]="edit().plan" maxlength="3000"></textarea>
+        </label>
+        <label
+          >Follow-up date<input type="date" name="followUp" [value]="edit().followUp ?? ''"
+        /></label>
+        <div class="actions">
+          <button
+            class="outline"
+            type="button"
+            [disabled]="pending()"
+            (click)="saveVisit(consultation, false)"
+          >
+            Save draft
+          </button>
+          <button class="solid" type="submit" [disabled]="pending()">Complete consultation</button>
+        </div>
+      </form>
+      <section class="secondary">
+        <clinic-report-directory [patientId]="patient().id" [visits]="visits()"/>
+        <h2>Visit history</h2>
+        @for (record of visits(); track record.id) {
+          <details class="secondary">
+            <summary>{{ record.date }} · {{ record.completed ? 'Completed' : 'Draft' }}</summary>
+            <p>{{ record.complaints }}</p>
+            <p>{{ record.diagnosis }}</p>
+            @if(record.medicalHistory){<p>Medical history: {{record.medicalHistory}}</p>}
+            @if(record.doctorNotes){<p>Doctor notes: {{record.doctorNotes}}</p>}
+            @if(record.bloodPressure){<p>Blood pressure (mmHg): {{record.bloodPressure}}</p>}
+            @if(record.temperature){<p>Temperature (°C): {{record.temperature}}</p>}
+            @if(record.weight){<p>Weight (kg): {{record.weight}}</p>}
+            @if(record.pulse){<p>Pulse (bpm): {{record.pulse}}</p>}
+            <button (click)="loadRevisions(record.id!)">Revision history</button>@if(revisionId()===record.id){@for(a of revisionLines();track $index){<p>{{a.at}} · {{a.action}} · {{a.actor}}</p>@if(a.previousRecord){<details><summary>Previous record</summary><pre>{{a.previousRecord}}</pre></details>}}}
+            @if (!record.completed) {
+              <button type="button" class="link" (click)="edit.set(record)">Open draft</button>
+            }
+          </details>
+        } @empty {
+          <p>No consultations recorded.</p>
+        }
+      </section>
+    }
+    @case ('Prescriptions') {
+      <button class="solid" (click)="composing.set(true)">+ New prescription</button>
+      @if(composing()){<clinic-crud-modal title="New prescription" [busy]="pending()" (closed)="closeComposer()">
+      <form
+        #medicine
+        class="entry-form secondary"
+        (submit)="$event.preventDefault(); addMedicine(medicine)"
+      >
+
+        <label>Medicine<input name="medicine" required maxlength="150" /></label>
+        <label>Strength<input name="strength" maxlength="120" /></label>
+        <label>Dosage<input name="dosage" required maxlength="120" /></label>
+        <label>Frequency<input name="frequency" required maxlength="120" /></label>
+        <label>Duration<input name="duration" required maxlength="120" /></label>
+        <label>Quantity<input name="quantity" type="number" min="1" value="1" required></label><label>Unit price (₹)<input name="unitPrice" type="number" min="0" step=".01" value="0" required></label><label>Line discount (₹)<input name="discount" type="number" min="0" step=".01" value="0" required></label><label><input name="supplied" type="checkbox"> Supplied by clinic</label>
+        <label>Instructions<textarea name="instructions" maxlength="1000"></textarea></label>
+        <button class="outline" type="submit">{{editLine<0?'Add medicine':'Update medicine'}}</button>
+      </form>
+      @if (medicines().length) {
+        <ul>
+          @for (item of medicines(); track $index) {
+            <li>
+              {{ item.medicine }} · {{ item.dosage }}
+              <button class="link" (click)="editMedicine($index,medicine)">Edit</button>
+              <button class="link" (click)="removeMedicine($index)">Remove</button>
+            </li>
+          }
+        </ul>
+        <button class="solid" type="button" [disabled]="pending()" (click)="issue()">
+          Issue prescription
+        </button>
+      }
+      </clinic-crud-modal>}
+      <section class="secondary">
+        <h2>Prescription history</h2>
+        @for (record of prescriptions(); track record.id) {
+          <details class="secondary" [class.print-prescription]="print() === record.id">
+            <summary>{{ record.issuedAt.slice(0, 10) }} · {{ record.doctorName }}</summary>
+            <div class="prescription-document">
+              <h2>{{ clinicName() }} · Prescription</h2>
+              <p>{{ patient().firstName }} {{ patient().lastName }} · {{ patient().number }}</p>
+              <p>{{ record.issuedAt.slice(0, 10) }} · {{ record.doctorName }}</p>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Medicine</th>
+                    <th>Strength</th>
+                    <th>Dosage</th>
+                    <th>Frequency</th>
+                    <th>Duration</th>
+                    <th>Instructions</th><th>Qty × price − discount</th><th>Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (item of record.items; track $index) {
+                    <tr>
+                      <td>{{ item.medicine }}</td>
+                      <td>{{ item.strength }}</td>
+                      <td>{{ item.dosage }}</td>
+                      <td>{{ item.frequency }}</td>
+                      <td>{{ item.duration }}</td>
+                      <td>{{ item.instructions }}</td><td>{{item.quantity}} × {{item.unitPrice}} − {{item.discount}}</td><td>{{item.total}}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <button class="link print-hidden" type="button" (click)="printPrescription(record.id)">
+              Print prescription
+            </button><button class="link print-hidden" (click)="downloadPrescription(record)">Download prescription PDF</button><button (click)="medicineSlip(record,'view')">View medicine slip</button><button (click)="medicineSlip(record,'print')">Print medicine slip</button><button (click)="medicineSlip(record,'download')">Download medicine slip PDF</button>
+          </details>
+        } @empty {
+          <p>No prescriptions issued.</p>
+        }
+      </section>
+    }
+    @case ('Billing') {
+      <form
+        #charge
+        class="entry-form secondary"
+        (submit)="$event.preventDefault(); addCharge(charge)"
+      >
+        <h2>New bill</h2>
+        <label>Service description<input name="description" required maxlength="160" /></label>
+        <label
+          >Charge amount (₹)<input
+            name="amount"
+            type="number"
+            required
+            min="0.01"
+            max="10000000"
+            step="0.01"
+        /></label>
+        <button class="outline" type="submit">Add charge</button>
+      </form>
+      @if (charges().length) {
+        <ul>
+          @for (item of charges(); track $index) {
+            <li>
+              {{ item.description }} · ₹{{ item.amount }}
+              <button class="link" (click)="removeCharge($index)">Remove</button>
+            </li>
+          }
+        </ul>
+        <button type="button" class="solid" [disabled]="pending()" (click)="createBill()">
+          Create bill
+        </button>
+      }
+      <section class="secondary">
+        <h2>Bills and balances</h2>
+        @for (bill of bills(); track bill.id) {
+          <details class="secondary">
+            <summary>
+              {{ bill.createdAt.slice(0, 10) }} · ₹{{ bill.total }} total · ₹{{ bill.paid }} paid
+            </summary>
+            <ul>
+              @for (item of bill.items; track $index) {
+                <li>{{ item.description }} · ₹{{ item.amount }}</li>
+              }
+            </ul>
+            <clinic-upi [bill]="bill.id" [balance]="bill.total - bill.paid" [upiStatus]="upiStatus()" (changed)="refreshBills()" />
+            @if (bill.paid < bill.total) {
+              <form
+                #payment
+                class="entry-form"
+                (submit)="$event.preventDefault(); pay(bill.id, payment)"
+              >
+                <label
+                  >Payment amount (₹)<input
+                    name="amount"
+                    type="number"
+                    required
+                    min="0.01"
+                    step="0.01"
+                /></label>
+                <label
+                  >Method<select name="method">
+                    <option>Cash</option>
+
+                    <option>Debit Card</option>
+                    <option>Credit Card</option>
+                    <option>Bank Transfer</option>
+                  </select></label
+                >
+                <button type="submit" class="outline" [disabled]="pending()">Record payment</button>
+              </form>
+            }
+          </details>
+        } @empty {
+          <p>No bills recorded.</p>
+        }
+      </section>
+    }
+  }
+</section>

@@ -1,0 +1,67 @@
+<div class="crud-header"><div><h1>{{heading}}</h1><p>{{section()==='Patients'?'Manage patient records and registrations':section()==='Appointments'?'Manage the clinic schedule and consultations':'Manage invoices, collections and outstanding dues'}}</p></div>
+<button type="button" class="solid" (click)="open('New')">+ {{addLabel}}</button></div>
+<div class="crud-stats">@for(c of cards;track c[0]){<section><clinic-icon [name]="c[2]"/><span>{{c[1]}}</span><strong>{{loading()&&!rows().length?'—':section()==='Billing' && c[0]!=='invoices'?money(stats()[c[0]]??0):(stats()[c[0]]??0)}}</strong></section>}</div>
+<section class="card crud-list">
+<header><h2>{{tableTitle}}</h2><div>
+@if(section()==='Patients'){<button type="button" title="Download current page (CSV)" aria-label="Download current page" (click)="exportPage()"><clinic-icon name="download"/></button>}
+<button type="button" title="Filter records" aria-label="Filter records" [attr.aria-expanded]="filters" (click)="filters=!filters"><clinic-icon name="list-filter"/></button></div></header>
+<div class="crud-toolbar"><label class="crud-search"><clinic-icon name="search"/><input type="search" aria-label="Search directory" [placeholder]="section()==='Billing'?'Search invoice, patient ID, name or mobile…':'Search name, ID or mobile…'" [(ngModel)]="term" (ngModelChange)="filterSoon()"></label>
+<select aria-label="Filter status" [(ngModel)]="status" (ngModelChange)="reload(1)"><option value="">{{section()==='Patients'?'Active patients':'All statuses'}}</option>
+@for(st of section()==='Patients'?['Archived']:section()==='Billing'?['Paid','Partial','Unpaid','Cancelled']:states;track st){<option>{{st}}</option>}</select></div>
+@if(filters){<div class="crud-filters">@if(section()==='Patients'){<label>Sort patients<select [(ngModel)]="sort" (change)="reload(1)"><option value="recent">Newest first</option><option value="name">Name A–Z</option><option value="name-desc">Name Z–A</option></select></label>}@else{
+<label>From<input type="date" [(ngModel)]="from" (change)="reload(1)"></label><label>Through<input type="date" [(ngModel)]="to" (change)="reload(1)"></label>
+@if(section()==='Appointments'){<label>Doctor<select [(ngModel)]="doctor" (change)="reload(1)"><option value="">All doctors</option>@for(d of doctors();track d.id){<option [value]="d.id">{{d.displayName}}</option>}</select></label>}}</div>}
+@if(error()){<p class="field-error" role="alert">{{error()}}</p>}
+<div class="crud-scroll" [attr.aria-busy]="loading()"><table><thead><tr>
+@for(col of section()==='Patients'?['Patient ID','Patient name','Date of birth','Gender','Mobile','Blood group','Last visit','Status']:section()==='Appointments'?['Appointment ID','Patient','Doctor','Date','Time','Visit type','Status']:['Invoice number','Patient ID','Patient name','Invoice date','Total','Paid','Pending','Status'];track col){<th>{{col}}</th>}<th>Actions</th></tr></thead><tbody>
+@for(r of rows();track r.id){<tr>
+@if(section()==='Patients'){<td>{{r.number}}</td><td><button class="link" (click)="open('View',r)">{{r.firstName}} {{r.lastName}}</button></td><td>{{date(r.dateOfBirth)}}</td><td>{{r.gender}}</td><td>{{r.mobile}}</td><td>{{r.bloodGroup||'—'}}</td><td>{{date(r.lastVisit||'')}}</td><td><span class="pill">{{r.archived?'Archived':'Active'}}</span></td>}
+@else if(section()==='Appointments'){<td [title]="r.id">APT-{{r.id.slice(0,8)}}</td><td>{{r.patient}}</td><td>{{r.doctorName||'—'}}</td><td>{{date(r.startsAt)}}</td><td>{{date(r.startsAt,true)}}</td><td>{{r.type}}</td><td><span class="pill" [attr.data-status]="r.status">{{r.status}}</span></td>}
+@else{<td><button class="link" [title]="invoice(r)" (click)="open('View',r)">INV-{{r.id.slice(0,8).toUpperCase()}}</button></td><td>{{r.number}}</td><td>{{r.patient}}</td><td>{{date(r.createdAt)}}</td><td>{{money(r.total)}}</td><td>{{money(r.paid)}}</td><td>{{money(r.cancelled?0:r.total-r.paid)}}</td><td><span class="pill" [attr.data-status]="billStatus(r)">{{billStatus(r)}}</span></td>}
+<td><div class="crud-row-tools">@if(section()==='Patients'){<button title="View patient" aria-label="View patient" (click)="open('View',r)"><clinic-icon name="eye"/></button>@if(!r.archived){<button title="Edit patient" aria-label="Edit patient" (click)="open('Edit',r)"><clinic-icon name="square-pen"/></button>}}
+<button title="More actions" aria-label="More actions" (click)="showActions($event,r)"><clinic-icon name="ellipsis"/></button></div></td></tr>}
+@empty{<tr><td colspan="9" class="empty-note">{{loading()?'Loading records…':'No matching records.'}}</td></tr>}
+</tbody></table></div>
+<footer class="crud-pager"><span>Showing {{count()?(page()-1)*size+1:0}}–{{(page()-1)*size+rows().length}} of {{count()}} {{section()==='Billing'?'invoices':section().toLowerCase()}}</span>
+<label>Rows <select aria-label="Rows per page" [(ngModel)]="size" (change)="reload(1)">@for(n of [10,25,50,100];track n){<option [ngValue]="n">{{n}}</option>}</select></label>
+<button aria-label="Previous page" [disabled]="page()<=1" (click)="reload(page()-1)">‹</button>@for(n of pageButtons;track n){<button [attr.aria-current]="n===page()?'page':null" (click)="reload(n)">{{n}}</button>}<button aria-label="Next page" [disabled]="page()>=pages" (click)="reload(page()+1)">›</button></footer>
+</section>
+@if(menuRow();as r){<button class="action-dismiss" aria-label="Dismiss actions" (click)="menuRow.set(null)"></button><div class="crud-action-menu" [style.top.px]="menuY" [style.left.px]="menuX" (keydown.escape)="menuRow.set(null)">
+@for(a of actions(r);track a){<button (click)="menuRow.set(null);open(a,r)">{{a==='View'||a==='Edit'?a+' '+(section()==='Billing'?'invoice':section()==='Patients'?'patient':'appointment'):a}}</button>}</div>}
+@if(active();as action){<clinic-crud-modal [title]="modalTitle" [busy]="busy()" [formId]="editForm?'registry-edit':''" [submitLabel]="saveLabel" (closed)="close()">
+@if(modalError()){<p class="field-error" role="alert">{{modalError()}}</p>}
+@if(editForm){<form #form id="registry-edit" class="crud-form" (submit)="$event.preventDefault();save(form)">
+@if(section()==='Patients'){
+<label>First name<input name="firstName" required maxlength="80" [value]="selected()?.firstName||''"></label><label>Last name<input name="lastName" required maxlength="80" [value]="selected()?.lastName||''"></label>
+<label>Date of birth<input type="date" name="dateOfBirth" required [value]="selected()?.dateOfBirth||''"></label><label>Gender<input name="gender" list="gender-options" required maxlength="32" [value]="selected()?.gender||''"></label><datalist id="gender-options"><option>Female</option><option>Male</option><option>Other</option></datalist>
+<label>Mobile number<input name="mobile" type="tel" required maxlength="24" [value]="selected()?.mobile||''"></label><label>Email<input name="email" type="email" maxlength="254" [value]="selected()?.email||''"></label>
+<label>Blood group<input name="bloodGroup" maxlength="12" [value]="selected()?.bloodGroup||''"></label><label>Address<input name="address" maxlength="500" [value]="selected()?.address||''"></label>
+}@else{
+@if(action==='New'){<label>Find patient<input type="search" [(ngModel)]="pick" [ngModelOptions]="{standalone:true}" (ngModelChange)="findPatients()" placeholder="Name, ID or mobile"></label>
+<label>Patient<select name="patientId" required [(ngModel)]="patientId"><option value="">Select patient</option>@if(prefill();as p){<option [value]="p.id">{{p.firstName}} {{p.lastName}} · {{p.number}}</option>}
+@for(p of patients();track p.id){@if(prefill()?.id!==p.id){<option [value]="p.id">{{p.firstName}} {{p.lastName}} · {{p.number}}</option>}}</select></label>}
+@if(section()==='Appointments'){
+@if(action!=='Reschedule'){<label>Doctor<select name="doctorId" required>@for(d of doctors();track d.id){<option [value]="d.id" [selected]="d.id===selected()?.doctorId">{{d.displayName}}</option>}</select></label>
+<label>Specialization<select name="specialty" required>@for(s of session().specialties;track s){<option [selected]="s===selected()?.specialty">{{s}}</option>}</select></label><label>Visit type<input name="type" required maxlength="80" [value]="selected()?.type||''"></label>}
+<label>Start time (India Standard Time)<input name="startsAt" type="datetime-local" required [value]="localDate(selected()?.startsAt||'')"></label>
+@if(action==='Edit'){<label>Status<select name="status">@for(s of states;track s){<option [selected]="s===selected()?.status">{{s}}</option>}</select></label>}
+}@else if(action==='Record payment'){
+<label>Payment amount (₹)<input type="number" name="amount" required min="0.01" step="0.01" [max]="selected()!.total-selected()!.paid"></label><label>Transaction reference<input name="reference" maxlength="100"></label><label>Method<select name="method">@for(m of ['Cash','Debit Card','Credit Card','Bank Transfer'];track m){<option>{{m}}</option>}</select></label>
+}@else{<div class="charge-editor">@if(action==='New'){<label><input name="includeClinical" type="checkbox" checked> Include unbilled consultation fees, clinic-supplied medicines and laboratory charges</label><label>Invoice discount (₹)<input type="number" min="0" step=".01" name="discount" value="0"></label><label>Applicable tax (%)<input type="number" min="0" max="100" step=".01" name="taxRate" value="0"></label>}@for(l of lines();track $index;let i=$index){<div><label>Service description<input [required]="action!=='New' || !!l.amount" maxlength="160" [(ngModel)]="l.description" [name]="'charge'+i"></label><label>Charge amount (₹)<input type="number" required [min]="action==='New' && !l.description ? 0 : 0.01" max="10000000" step="0.01" [(ngModel)]="l.amount" [name]="'amount'+i"></label><button type="button" class="link" [disabled]="lines().length===1" (click)="removeLine(i)">Remove</button></div>}
+<button type="button" class="outline" [disabled]="lines().length>=50" (click)="addLine()">+ Add charge</button></div>}
+}</form>}
+@else if(selected();as r){
+@if(action==='Pay via UPI'||action==='Payment history'){
+@if(action==='Payment history'){<h3>Recorded payments</h3>@for(p of ledger();track $index){<p>{{date(p.receivedAt)}} · {{p.method}} · {{money(p.amount)}} @if(p.amount>0){<button (click)="receipt(r,p,'view')">View receipt</button><button (click)="receipt(r,p,'print')">Print payment receipt</button><button (click)="receipt(r,p,'download')">Download receipt PDF</button>}</p>}@empty{<p>No recorded payments.</p>}}
+<clinic-upi [bill]="r.id" [balance]="r.cancelled?0:r.total-r.paid" [historyOnly]="action==='Payment history'" [upiStatus]="upiStatus()" (changed)="refreshSelected(r.id)"/>
+}@else if(section()==='Patients'){
+<nav class="tabs profile-tabs" aria-label="Patient history">@for(t of profileTabs;track t){<button type="button" [class.current]="profileTab()===t" (click)="changeTab(t,r)">{{profileLabel(t)}}</button>}</nav>
+@if(profileTab()==='Visits'||profileTab()==='Prescriptions'||profileTab()==='Patient Reports'){<clinic-patient-care [patient]="r" [clinicName]="session().name" [mode]="$any(profileTab())"/>}
+@else if(profileTab()==='Appointments'||profileTab()==='Billing'){<clinic-record-directory [section]="$any(profileTab())" [session]="session()" [prefill]="r" [historyContext]="true" (notice)="notice.emit($event)" (move)="move.emit($event)"/>}
+@else if(profileTab()==='Payment History'){<div class="crud-scroll"><table><thead><tr><th>Date</th><th>Method</th><th>Amount</th><th>Reference</th><th>Receipt</th></tr></thead><tbody>@for(p of profilePayments();track p.id){<tr><td>{{date(p.receivedAt)}}</td><td>{{p.method}}</td><td>{{money(p.amount)}}</td><td>{{p.reference||p.id}}</td><td>@if(p.amount>0){<button (click)="profileReceipt(p)">Download receipt</button>}</td></tr>}@empty{<tr><td colspan="5">No payments recorded.</td></tr>}</tbody></table></div>}
+@else{<h3>{{r.firstName}} {{r.lastName}}</h3><dl class="crud-facts">@for(f of [['Patient ID',r.number],['Date of birth',date(r.dateOfBirth)],['Gender',r.gender],['Mobile',r.mobile],['Email',r.email],['Blood group',r.bloodGroup],['Address',r.address],['Last visit',date(r.lastVisit||'')]];track f[0]){<div><dt>{{f[0]}}</dt><dd>{{f[1]||'—'}}</dd></div>}</dl>}}
+@else if(section()==='Appointments'){<h3>{{r.patient}}</h3><p>{{r.doctorName}} · {{r.specialty}}</p><p>{{date(r.startsAt)}} · {{date(r.startsAt,true)}} IST</p><p>{{r.type}} · {{r.status}}</p><small>{{r.id}}</small>}
+@else{<article class="invoice-document"><h2>{{session().name}}</h2><p>{{invoice(r)}}</p><p>{{r.patient}} · {{r.number}} · {{date(r.createdAt)}}</p>
+@for(l of r.items;track $index){<div class="charge-line"><span>{{l.description}}</span><b>{{money(l.amount)}}</b></div>}<hr><p>Subtotal {{money(r.total+r.discount-r.taxAmount)}} · Discount {{money(r.discount)}} · Tax ({{r.taxRate}}%) {{money(r.taxAmount)}}</p><p>Total {{money(r.total)}} · Paid {{money(r.paid)}} · Pending {{money(r.cancelled?0:r.total-r.paid)}}</p><b>{{billStatus(r)}}</b></article>}
+}</clinic-crud-modal>}
+
