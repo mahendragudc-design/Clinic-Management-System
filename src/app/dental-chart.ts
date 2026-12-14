@@ -4,6 +4,7 @@ import { Component, computed, effect, inject, input, signal } from '@angular/cor
 import { DentalTreatment } from './dental-treatment';
 import { FormsModule } from '@angular/forms';
 import { ClinicApi, Patient } from './clinic-api';
+import { CrudModal } from './crud-modal';
 
 type Dentition = 'Adult' | 'Primary' | 'Mixed';
 interface Finding {
@@ -39,7 +40,7 @@ const primary = [
 
 @Component({
   selector: 'clinic-dental-chart',
-  imports: [PatientHeading, FormsModule, DentalTreatment],
+  imports: [PatientHeading, FormsModule, DentalTreatment,CrudModal],
   templateUrl: './dental-chart.html',
   styleUrl: './dental-chart.scss',
 })
@@ -52,6 +53,7 @@ export class DentalChart {
   protected readonly selected = signal<number[]>([]);
   protected readonly findings = signal<Finding[]>([]);
   protected readonly history = signal<History | null>(null);
+  protected readonly selectedSnapshot=signal<Snapshot|null>(null);
   protected readonly page = signal(1);
   protected readonly error = signal('');
   protected readonly saving = signal(false);
@@ -149,6 +151,10 @@ export class DentalChart {
   protected goToPage(page: number) {
     this.getHistory(this.patient().id, page);
   }
+  protected viewSnapshot(snapshot:Snapshot){this.selectedSnapshot.set(snapshot);}
+  protected closeSnapshot(){this.selectedSnapshot.set(null);}
+  protected toothNumbers(snapshot:Snapshot){return snapshot.findings.map(f=>f.tooth).join(', ')||'—';}
+  protected historyPages(count:number){return Math.max(1,Math.ceil(count/10));}
 
   private getHistory(id: string, page: number) {
     return this.api.get<History>('/dental/chart/' + id, { page }).subscribe({

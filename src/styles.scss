@@ -1,5 +1,9 @@
 @use './crud-theme';
 @use './clinic-theme';
+@import '@fontsource/noto-sans-devanagari/devanagari-400.css';
+@import '@fontsource/noto-sans-devanagari/devanagari-700.css';
+@import '@fontsource/noto-sans-gujarati/gujarati-400.css';
+@import '@fontsource/noto-sans-gujarati/gujarati-700.css';
 @import 'flatpickr/dist/flatpickr.min.css';
 * {
   box-sizing: border-box;

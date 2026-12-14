@@ -134,7 +134,7 @@
               <clinic-patient-care
                 [patient]="patient"
                 [mode]="mode"
-                [clinicName]="session()?.name ?? ''"
+                [brand]="session() ?? undefined" [clinicName]="session()?.name ?? ''"
               />
             } @loading {
               <p>Loading patient records…</p>
@@ -192,6 +192,11 @@
               @if (collectionReport(); as report) {
                 <section class="card panel">
                   <h2>Collections by Payment Method</h2>
+                  <div class="actions">
+                    <button class="outline" type="button" (click)="collectionDocument('view')">View collection PDF</button>
+                    <button class="outline" type="button" (click)="collectionDocument('print')">Print collection report</button>
+                    <button class="outline" type="button" (click)="collectionDocument('download')">Download collection PDF</button>
+                  </div>
                   <form
                     #dates
                     class="entry-form secondary"

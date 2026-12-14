@@ -113,42 +113,16 @@
 <section class="card panel secondary">
   <h2>Chart history</h2>
   @if (history(); as archive) {
-    @for (snapshot of archive.snapshots; track snapshot.id) {
-      <details>
-        <summary>
-          {{ snapshot.recordedAt.slice(0, 10) }} · {{ snapshot.dentition }} ·
-          {{ snapshot.findings.length }} findings
-        </summary>
-        <table>
-          <thead>
-            <tr>
-              <th>Tooth</th>
-              <th>Surface</th>
-              <th>Condition</th>
-              <th>Notes</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (finding of snapshot.findings; track finding.tooth + finding.surface) {
-              <tr>
-                <td>{{ finding.tooth }}</td>
-                <td>{{ finding.surface }}</td>
-                <td>{{ finding.condition }}</td>
-                <td>{{ finding.notes }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </details>
-    } @empty {
-      <p>No recorded chart snapshots.</p>
-    }
+    <div class="crud-scroll"><table class="visit-table"><thead><tr><th>Chart date</th><th>Patient</th><th>Dentition</th><th>Tooth numbers</th><th>Findings</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+      @for(snapshot of archive.snapshots;track snapshot.id){<tr><td>{{snapshot.recordedAt.slice(0,10)}}</td><td>{{patient().firstName}} {{patient().lastName}}</td><td>{{snapshot.dentition}}</td><td>{{toothNumbers(snapshot)}}</td><td>{{snapshot.findings.length}}</td><td><span class="visit-status complete">Recorded</span></td><td><button type="button" class="outline" (click)="viewSnapshot(snapshot)">View details</button></td></tr>}
+      @empty{<tr><td colspan="7" class="visit-empty">No recorded chart snapshots.</td></tr>}
+    </tbody></table></div>
     @if (archive.count > 10) {
-      <button class="link" [disabled]="page() <= 1" (click)="goToPage(page() - 1)">Previous</button>
-      <button class="link" [disabled]="page() * 10 >= archive.count" (click)="goToPage(page() + 1)">
+      <div class="visit-pagination"><button class="outline" [disabled]="page() <= 1" (click)="goToPage(page() - 1)">Previous</button><span>Page {{page()}} of {{historyPages(archive.count)}}</span><button class="outline" [disabled]="page() * 10 >= archive.count" (click)="goToPage(page() + 1)">
         Next
-      </button>
+      </button></div>
     }
   }
 </section>
-<clinic-dental-treatment [patientId]="patient().id" />
+@if(selectedSnapshot();as snapshot){<clinic-crud-modal title="Dental chart snapshot" (closed)="closeSnapshot()"><p>{{snapshot.recordedAt.slice(0,10)}} · {{snapshot.dentition}} dentition · {{snapshot.findings.length}} findings</p><div class="crud-scroll"><table><thead><tr><th>Tooth</th><th>Surface</th><th>Condition</th><th>Notes</th></tr></thead><tbody>@for(f of snapshot.findings;track f.tooth+f.surface){<tr><td>{{f.tooth}}</td><td>{{f.surface}}</td><td>{{f.condition}}</td><td>{{f.notes||'—'}}</td></tr>}</tbody></table></div></clinic-crud-modal>}
+<clinic-dental-treatment [patientId]="patient().id" [patientName]="patient().firstName+' '+patient().lastName" />

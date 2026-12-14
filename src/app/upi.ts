@@ -3,6 +3,7 @@ import { Component, inject, input, output, signal, OnInit, viewChild, ElementRef
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import { ClinicApi } from './clinic-api';
+import { documentMoney, renderClinicalDocument, type DocumentMode } from './clinical-pdf';
 
 interface Merchant {
   name: string;
@@ -172,8 +173,24 @@ export class UpiPanel implements OnInit {
   refresh() {
     this.run(() => this.load());
   }
-  print() {
-    window.print();
+  receipt(mode: DocumentMode) {
+    const payment = this.checkout();
+    if (payment?.status !== 'Verified') return;
+    const date = payment.verifiedAt ? new Intl.DateTimeFormat('en-IN', {
+      dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata',
+    }).format(new Date(payment.verifiedAt)) + ' IST' : '—';
+    return this.run(() => renderClinicalDocument({
+      brand: { name: payment.merchant },
+      title: payment.invoice.startsWith('SUB-') ? 'Subscription payment receipt' : 'UPI payment receipt',
+      filename: 'Receipt-' + payment.reference,
+      fields: [['Receipt number', payment.reference], ['Invoice number', payment.invoice],
+        ['Verified on', date], ['Payment method', 'UPI'], ['Merchant UPI ID', payment.vpa],
+        ['Bank reference', payment.utr ?? '—'], ['Payment status', 'Verified']],
+      tables: [{ columns: ['Invoice item', 'Amount'], widths: [123, 50],
+        rows: (payment.items ?? []).map(item => [item.description, documentMoney(item.amount)]) }],
+      totals: [['Amount received for this payment', documentMoney(payment.amount)]],
+      signature: 'Authorized signature', footer: 'Thank you for your payment.',
+    }, mode));
   }
   review(form: HTMLFormElement) {
     this.run(async () => {

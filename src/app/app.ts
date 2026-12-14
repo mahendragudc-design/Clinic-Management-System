@@ -1,4 +1,5 @@
 import { CrudModal } from './crud-modal';
+import { documentMoney, renderClinicalDocument, type DocumentMode } from './clinical-pdf';
 import { RecordDirectory } from './record-directory';
 import { FieldFeedback } from './field-feedback';
 import { ConfirmAction, ClinicConfirm } from './clinic-confirm';
@@ -115,6 +116,22 @@ export class App {
     if (!this.session()?.modules.some((module) => module.name === page)) return null;
     return page === 'Visits' || page === 'Prescriptions' || page === 'Patient Reports' || page === 'Billing' ? page : null;
   });
+  protected async collectionDocument(mode: DocumentMode) {
+    const report = this.collectionReport();
+    const clinic = this.session();
+    if (!report || !clinic) return;
+    try {
+      await renderClinicalDocument({
+        brand: clinic, title: 'Collection report', filename: 'Collections-' + report.from + '-' + report.to,
+        fields: [['From', report.from], ['Through', report.to]],
+        tables: [{columns: ['Payment method', 'Payments', 'Amount'], widths: [83, 36, 54],
+          rows: report.methods.map(row => [row.method, String(row.count), documentMoney(row.amount)])}],
+        totals: [['Collected in period', documentMoney(report.collected)], ['Outstanding across all bills', documentMoney(report.pending)]],
+      }, mode);
+    } catch {
+      this.message.set('Could not open the collection report. Check popup permissions and try again.');
+    }
+  }
   protected readonly collectionReport = signal<{
     from: string;
     to: string;

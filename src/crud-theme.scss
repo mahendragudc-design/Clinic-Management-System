@@ -3,12 +3,14 @@
 .crud-header{margin:0 0 16px}.crud-header p{margin:3px 0 0;color:var(--muted)}
 .crud-header .solid,.crud-dialog .solid,.crud-dialog .outline{padding:9px 16px}
 .crud-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:12px;margin-bottom:16px}
-.crud-stats section,.crud-list{border:1px solid var(--edge);border-radius:13px;background:var(--paper);box-shadow:var(--shadow)}
-.crud-stats section{padding:16px;display:grid;gap:4px}.crud-stats clinic-icon{font-size:18px;color:var(--brand)}.crud-stats span,.crud-pager,.crud-facts dt{color:var(--muted);font-size:13px}.crud-stats strong{font-size:26px;letter-spacing:-.04em}
+.crud-stat,.crud-list{border:1px solid var(--edge);border-radius:13px;background:var(--paper);box-shadow:var(--shadow)}
+.crud-stat{min-width:0;padding:14px;display:grid;gap:4px;text-align:left;color:var(--ink);font:inherit;cursor:pointer;transition:transform .15s,border-color .15s,box-shadow .15s}.crud-stat:hover{transform:translateY(-1px);box-shadow:0 7px 20px #10213d18}.crud-stat.active{outline:2px solid var(--brand);outline-offset:1px}.crud-stats clinic-icon{font-size:18px;color:var(--brand)}.crud-stats span,.crud-pager,.crud-facts dt{color:var(--muted);font-size:13px}.crud-stats strong{font-size:26px;letter-spacing:-.04em}
+.crud-stat[data-card="Today"],.crud-stat[data-card="total"],.crud-stat[data-card="invoices"]{background:#eaf3ff}.crud-stat[data-card="Scheduled"],.crud-stat[data-card="paid"]{background:#f2eaff}.crud-stat[data-card="Waiting"],.crud-stat[data-card="pending"]{background:#fff5db}.crud-stat[data-card="In Progress"]{background:#fff0e1}.crud-stat[data-card="Completed"]{background:#e5f7ec}.crud-stat[data-card="Cancelled"]{background:#fdebec}.crud-stat[data-card="month"]{background:#e5f7ec}
 body .shell .crud-list{padding:18px;max-width:none}.crud-list>header{margin:0 0 15px}.crud-list>header>div{display:flex}
 .crud-list>header button,.crud-row-tools button,.crud-pager button,.crud-close,.crud-action-menu button{color:var(--brand);border:0;border-radius:8px;background:transparent;padding:7px}
 .crud-list button:hover,.crud-close:hover{background:var(--tint)}
 .crud-toolbar,.crud-filters{flex-wrap:wrap;margin-bottom:12px}
+.crud-toolbar{flex-wrap:nowrap}.crud-toolbar>select{width:min(190px,30%);flex:none}
 .crud-search{flex:1;min-width:min(200px,100%);position:relative}.crud-search clinic-icon{position:absolute;top:13px;left:12px}
 body .shell .crud-search input{width:100%;padding-left:36px}
 .crud-toolbar input,.crud-toolbar select,.crud-filters input,.crud-filters select,.crud-form input,.crud-form select{min-height:42px}
@@ -18,12 +20,17 @@ body .shell .crud-search input{width:100%;padding-left:36px}
 .action-dismiss{position:fixed;inset:0;z-index:10;background:transparent;border:0}
 .crud-action-menu{position:fixed;z-index:11;display:grid;min-width:180px;max-height:85dvh;overflow:auto;padding:6px;background:var(--paper);border:1px solid var(--edge);border-radius:10px;box-shadow:0 6px 30px #10213d24}
 .crud-action-menu button{text-align:left;color:var(--ink);min-height:36px}.crud-action-menu button:hover{background:var(--tint)}
-.crud-dialog{width:min(800px,calc(100vw - 22px));max-height:90dvh;overflow:auto;border:1px solid var(--edge);border-radius:14px;padding:0;background:var(--paper);color:var(--ink);box-shadow:0 18px 65px #10213d40}
+.crud-dialog{width:min(800px,calc(100vw - 22px));max-height:90dvh;overflow:visible;border:1px solid var(--edge);border-radius:14px;padding:0;background:var(--paper);color:var(--ink);box-shadow:0 18px 65px #10213d40}
 .crud-dialog::backdrop{background:#071e35a8}.crud-dialog>header,.crud-dialog>footer{background:var(--paper);padding:14px 20px;position:sticky;z-index:1}.crud-dialog>header{top:0;border-bottom:1px solid var(--edge)}.crud-dialog>footer{bottom:0;border-top:1px solid var(--edge);justify-content:flex-end}
-.crud-close{font-size:23px}.modal-content{padding:20px}.crud-form,.crud-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.crud-close{font-size:23px}.modal-content{padding:20px;max-height:calc(90dvh - 120px);overflow-y:auto;overscroll-behavior:contain}.crud-form,.crud-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .crud-form label,.crud-filters label{display:grid;gap:5px}.crud-facts dd{margin:2px 0}.invoice-document p{padding:5px 0}
 .charge-editor{grid-column:1/-1}.charge-editor>div{display:grid;grid-template-columns:2fr 1fr auto;align-items:end;gap:8px;margin-bottom:12px}
+.active-filter-chips{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:0 0 12px}.active-filter-chips button{min-height:28px;padding:4px 9px;border:1px solid var(--edge);border-radius:99px;background:var(--tint);color:var(--ink);font-size:12px}.active-filter-chips .clear-filters{border-color:transparent;background:transparent;color:var(--brand);font-weight:700}
+.flatpickr-calendar{z-index:2100!important;max-width:calc(100vw - 20px)}
+.crud-dialog{overscroll-behavior:contain;scrollbar-gutter:stable}.crud-dialog .crud-form input:not([type=checkbox]),.crud-dialog .crud-form select,.crud-dialog .crud-form textarea,.crud-dialog .modal-content input:not([type=checkbox]):not([type=hidden]),.crud-dialog .modal-content select,.crud-dialog .modal-content textarea{max-width:100%;min-width:0}.crud-dialog input[type=checkbox],.crud-dialog input[type=radio]{width:16px;height:16px;min-width:16px;min-height:16px;accent-color:var(--brand);vertical-align:middle}.patient-picker-label{grid-column:1/-1}.crud-form [aria-invalid=true]{border-color:#dc3545;box-shadow:0 0 0 2px #dc35451a}
 @media(min-width:1151px){body .shell,body .shell.clinical{grid-template-columns:248px minmax(0,1fr)}body .shell.menu-open{grid-template-columns:1fr}}
 @media(max-width:620px){.crud-header{align-items:flex-start;flex-wrap:wrap}.crud-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.crud-form,.crud-facts{grid-template-columns:1fr}.crud-pager span{width:100%}.modal-content{padding:14px}.charge-editor>div{grid-template-columns:1fr}.crud-action-menu{max-height:75dvh}}
+@media(max-width:760px){.crud-toolbar{flex-wrap:wrap}.crud-toolbar>select{width:100%}.crud-dialog{width:calc(100vw - 16px);max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);margin:auto;border-radius:12px}.crud-dialog>header,.crud-dialog>footer{padding:12px 14px}.crud-dialog>footer{flex-wrap:wrap}.crud-dialog>footer button{flex:1;min-height:42px}.crud-dialog .modal-content{max-height:calc(100dvh - 120px);padding:14px}.crud-dialog .crud-form{grid-template-columns:1fr}.crud-dialog .patient-picker-label{grid-column:auto}}
+@media(max-width:390px){.crud-stats{gap:7px}.crud-stat{padding:10px}.crud-stats strong{font-size:22px}.crud-list{padding:12px!important}.crud-pager{justify-content:center}.crud-pager span{font-size:12px}}
 @media print{body:has(.invoice-document) *{visibility:hidden}body:has(.invoice-document) .invoice-document,body:has(.invoice-document) .invoice-document *{visibility:visible}.crud-dialog:has(.invoice-document){position:absolute;inset:0 auto auto 0;margin:0;width:100%;max-height:none;overflow:visible;box-shadow:none;border:0}.crud-dialog:has(.invoice-document)>header,.crud-dialog:has(.invoice-document)>footer{display:none}}
 

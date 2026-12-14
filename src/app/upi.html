@@ -28,7 +28,11 @@
       <div class="status-line" aria-live="polite"><span>Payment Status</span> <b [class.confirmed]="p.status === 'Verified'">{{ p.status }}</b></div>
       @if (p.status === 'Verified') {
         <p>Bank reference {{ p.utr }}</p><p>Verified on {{ p.verifiedAt }}</p>
-        <button class="outline" (click)="print()">Print receipt</button>
+        <div class="actions">
+          <button type="button" class="outline" (click)="receipt('view')">View receipt PDF</button>
+          <button type="button" class="outline" (click)="receipt('print')">Print receipt</button>
+          <button type="button" class="outline" (click)="receipt('download')">Download receipt PDF</button>
+        </div>
       }
       <ng-container *ngTemplateOutlet="workflow; context: { $implicit: p.status }" />
       <p class="checkout-meta">Payment reference {{ p.reference }}</p>
@@ -175,13 +179,13 @@
   </dialog>
 }
 <ng-template #workflow let-status>
-      <details class="payment-flow" [open]="status === 'Pending Verification'">
-        <summary>Payment workflow</summary>
+      <section class="payment-flow">
+        <h3>Payment workflow</h3>
         <ol>
           @for (step of steps; track step; let i = $index) {
             <li [class.done]="i < 2 || (i === 2 && status === 'Pending Verification') || status === 'Verified'"
                 [class.current]="(i === 2 && status === 'Pending') || (i === 3 && status === 'Pending Verification')">{{ step }}</li>
           }
         </ol>
-      </details>
+      </section>
 </ng-template>

@@ -6,82 +6,73 @@
   @switch (mode()) {
     @case ('Patient Reports'){<clinic-report-directory [patientId]="patient().id" [visits]="visits()"/>}
     @case ('Visits') {
-      <form
-        #consultation
-        class="entry-form secondary"
-        (submit)="$event.preventDefault(); saveVisit(consultation, true)"
-      >
-        <h2>{{ edit().id ? 'Edit consultation draft' : 'New consultation' }}</h2>
-        <label>Medical history<input name="medicalHistory" maxlength="3000" [value]="edit().medicalHistory ?? ''"></label>
-        <label>Doctor notes<input name="doctorNotes" maxlength="3000" [value]="edit().doctorNotes ?? ''"></label>
-        <label>Blood pressure (mmHg)<input name="bloodPressure" maxlength="20" [value]="edit().bloodPressure ?? ''"></label>
-        <label>Temperature (°C)<input name="temperature" maxlength="12" [value]="edit().temperature ?? ''"></label>
-        <label>Weight (kg)<input name="weight" maxlength="12" [value]="edit().weight ?? ''"></label>
-        <label>Pulse (bpm)<input name="pulse" maxlength="12" [value]="edit().pulse ?? ''"></label>
-        <label>Appointment<select name="appointmentId"><option value="">Walk-in</option>@for(a of slots();track a.id){<option [value]="a.id" [selected]="edit().appointmentId===a.id">{{a.startsAt.slice(0,16)}} · {{a.type}}</option>}</select></label><label>Consultation fee (₹)<input type="number" name="fee" min="0" step=".01" [value]="edit().fee||0"></label>
-        <label>Date<input type="date" name="date" [value]="edit().date" required /></label>
-        <label
-          >Chief complaints<textarea
-            name="complaints"
-            [value]="edit().complaints"
-            maxlength="3000"
-          ></textarea>
-        </label>
-        <label
-          >Clinical examination<textarea
-            name="examination"
-            [value]="edit().examination"
-            maxlength="3000"
-          ></textarea>
-        </label>
-        <label
-          >Clinician-recorded diagnosis<textarea
-            name="diagnosis"
-            [value]="edit().diagnosis"
-            maxlength="3000"
-          ></textarea>
-        </label>
-        <label
-          >Treatment plan<textarea name="plan" [value]="edit().plan" maxlength="3000"></textarea>
-        </label>
-        <label
-          >Follow-up date<input type="date" name="followUp" [value]="edit().followUp ?? ''"
-        /></label>
-        <div class="actions">
-          <button
-            class="outline"
-            type="button"
-            [disabled]="pending()"
-            (click)="saveVisit(consultation, false)"
-          >
-            Save draft
-          </button>
-          <button class="solid" type="submit" [disabled]="pending()">Complete consultation</button>
+      <section class="visit-directory" aria-labelledby="visit-history-title">
+        <header class="visit-directory-head">
+          <div><h2 id="visit-history-title">Visit History</h2><p>Manage patient consultation records</p></div>
+          <button class="solid" type="button" (click)="startVisit()"><clinic-icon name="plus"/> Add Visit</button>
+        </header>
+        <div class="visit-filters">
+          <label class="visit-search"><clinic-icon name="search"/><input type="search" aria-label="Search visits" placeholder="Search visits, diagnosis, doctor or vitals…" [value]="visitSearch()" (input)="updateVisitFilter('search', $any($event.target).value)" /></label>
+          <select aria-label="Filter consultation status" [value]="visitStatus()" (change)="visitStatus.set($any($event.target).value);visitPage.set(1)"><option value="">All statuses</option><option>Completed</option><option>Draft</option></select>
+          <button type="button" class="outline visit-filter-toggle" [attr.aria-expanded]="visitFilters()" (click)="visitFilters.set(!visitFilters())"><clinic-icon name="list-filter"/> Advanced filters</button>
         </div>
-      </form>
-      <section class="secondary">
-        <clinic-report-directory [patientId]="patient().id" [visits]="visits()"/>
-        <h2>Visit history</h2>
-        @for (record of visits(); track record.id) {
-          <details class="secondary">
-            <summary>{{ record.date }} · {{ record.completed ? 'Completed' : 'Draft' }}</summary>
-            <p>{{ record.complaints }}</p>
-            <p>{{ record.diagnosis }}</p>
-            @if(record.medicalHistory){<p>Medical history: {{record.medicalHistory}}</p>}
-            @if(record.doctorNotes){<p>Doctor notes: {{record.doctorNotes}}</p>}
-            @if(record.bloodPressure){<p>Blood pressure (mmHg): {{record.bloodPressure}}</p>}
-            @if(record.temperature){<p>Temperature (°C): {{record.temperature}}</p>}
-            @if(record.weight){<p>Weight (kg): {{record.weight}}</p>}
-            @if(record.pulse){<p>Pulse (bpm): {{record.pulse}}</p>}
-            <button (click)="loadRevisions(record.id!)">Revision history</button>@if(revisionId()===record.id){@for(a of revisionLines();track $index){<p>{{a.at}} · {{a.action}} · {{a.actor}}</p>@if(a.previousRecord){<details><summary>Previous record</summary><pre>{{a.previousRecord}}</pre></details>}}}
-            @if (!record.completed) {
-              <button type="button" class="link" (click)="edit.set(record)">Open draft</button>
-            }
-          </details>
-        } @empty {
-          <p>No consultations recorded.</p>
-        }
+        @if(visitFilters()){<div class="visit-advanced-filters"><label>Date from<input type="date" [value]="visitFrom()" (change)="updateVisitFilter('from',$any($event.target).value)" /></label><label>Date to<input type="date" [value]="visitTo()" (change)="updateVisitFilter('to',$any($event.target).value)" /></label>@if(visitSearch()||visitFrom()||visitTo()||visitStatus()){<button type="button" class="link" (click)="updateVisitFilter('search','');updateVisitFilter('from','');updateVisitFilter('to','');visitStatus.set('')">Clear all filters</button>}</div>}
+        <clinic-data-table label="Visit history records"><table class="visit-table">
+          <thead><tr>
+            <th><button type="button" class="table-sort" (click)="sortVisit('date')">Visit Date <span aria-hidden="true">↕</span></button></th>
+            <th>Patient</th><th>Doctor</th>
+            <th><button type="button" class="table-sort" (click)="sortVisit('diagnosis')">Diagnosis <span aria-hidden="true">↕</span></button></th>
+            <th><button type="button" class="table-sort" (click)="sortVisit('bloodPressure')">BP <span aria-hidden="true">↕</span></button></th>
+            <th>Temperature</th><th>Weight</th><th>Pulse</th><th>Status</th><th>Actions</th>
+          </tr></thead>
+          <tbody>
+            @if(visitsLoading()){ @for(i of [1,2,3];track i){<tr class="visit-skeleton-row"><td colspan="10"><span class="skeleton-line"></span></td></tr>} }
+            @else { @for(record of visibleVisits();track record.id){
+              <tr>
+                <td>{{record.date}}</td><td>{{patient().firstName}} {{patient().lastName}}</td><td>{{record.doctorName||'—'}}</td>
+                <td class="visit-diagnosis">{{record.diagnosis||'—'}}</td><td>{{record.bloodPressure||'—'}}</td><td>{{record.temperature?record.temperature+' °C':'—'}}</td><td>{{record.weight?record.weight+' kg':'—'}}</td><td>{{record.pulse||'—'}}</td>
+                <td><span class="visit-status" [class.complete]="record.completed">{{record.completed?'Completed':'Draft'}}</span></td>
+                <td><div class="visit-actions"><button type="button" class="icon-action" title="View details" aria-label="View visit details" (click)="openVisitDetails(record)"><clinic-icon name="eye"/></button>@if(!record.completed){<button type="button" class="icon-action" title="Edit draft" aria-label="Edit visit draft" (click)="editVisitDraft(record)"><clinic-icon name="pencil"/></button>}</div></td>
+              </tr>
+            } @empty {<tr><td colspan="10"><div class="visit-empty"><span>◷</span><strong>{{visits().length?'No visits match these filters':'No consultations yet'}}</strong><p>{{visits().length?'Try another search or date range.':'Add a visit to start this patient’s consultation history.'}}</p></div></td></tr>} }
+          </tbody>
+        </table></clinic-data-table>
+        <footer class="visit-table-footer"><span>Showing {{visitMatches().length?((visitPage()-1)*visitPageSize()+1):0}}–{{visitShownEnd()}} of {{visitMatches().length}} records</span><div class="visit-pagination"><label>Rows <select aria-label="Rows per page" [value]="visitPageSize()" (change)="changeVisitPageSize(+$any($event.target).value)"><option value="10">10</option><option value="25">25</option><option value="50">50</option></select></label><button type="button" class="outline" [disabled]="visitPage()<=1" (click)="changeVisitPage(visitPage()-1)">Previous</button><span>Page {{visitPage()}} of {{visitPageCount()}}</span><button type="button" class="outline" [disabled]="visitPage()>=visitPageCount()" (click)="changeVisitPage(visitPage()+1)">Next</button></div></footer>
       </section>
+      @if(visitComposer()){
+        <clinic-crud-modal [title]="edit().id?'Edit consultation draft':'New consultation'" [busy]="pending()" (closed)="closeVisitComposer()">
+          <form #consultation class="entry-form visit-form" (submit)="$event.preventDefault();saveVisit(consultation,true)" novalidate>
+            <p class="visit-required-note"><span aria-hidden="true">*</span> Required to complete the consultation. Drafts may be saved with these fields blank.</p>
+            <div class="visit-form-grid">
+              <label>Visit date <span class="required-mark">*</span><input name="date" type="date" [value]="edit().date" [max]="today()" required /></label>
+              <label>Appointment<select name="appointmentId"><option value="">Walk-in</option>@for(a of slots();track a.id){<option [value]="a.id" [selected]="edit().appointmentId===a.id">{{a.startsAt.slice(0,16)}} · {{a.type}}</option>}</select></label>
+              <label>Consultation fee (₹)<input name="fee" type="number" min="0" max="10000000" step="0.01" [value]="edit().fee||0" /></label>
+              <label>Blood pressure (mmHg)<input name="bloodPressure" inputmode="numeric" placeholder="120/80" maxlength="20" pattern="[0-9]{2,3} */ *[0-9]{2,3}" title="Enter systolic/diastolic, for example 120/80" [value]="edit().bloodPressure??''" [attr.aria-invalid]="visitErrors()['bloodPressure']?'true':null" aria-describedby="visit-bp-error" (beforeinput)="guardVitalInput($event,'bloodPressure')" (paste)="guardVitalPaste($event,'bloodPressure')" (input)="validateVisitField(consultation,'bloodPressure')" /><small id="visit-bp-error" class="field-error" aria-live="polite">{{visitErrors()['bloodPressure']||''}}</small></label>
+              <label>Temperature (°C)<input name="temperature" inputmode="decimal" placeholder="36.6" maxlength="5" pattern="[0-9]{1,2}(\.[0-9])?" title="Enter 0–60 °C with up to one decimal" [value]="edit().temperature??''" [attr.aria-invalid]="visitErrors()['temperature']?'true':null" aria-describedby="visit-temperature-error" (beforeinput)="guardVitalInput($event,'temperature')" (paste)="guardVitalPaste($event,'temperature')" (input)="validateVisitField(consultation,'temperature')" /><small id="visit-temperature-error" class="field-error" aria-live="polite">{{visitErrors()['temperature']||''}}</small></label>
+              <label>Weight (kg)<input name="weight" inputmode="decimal" placeholder="62.5" maxlength="7" pattern="[0-9]{1,4}(\.[0-9]{1,2})?" title="Enter 0.01–1000 kg with up to two decimals" [value]="edit().weight??''" [attr.aria-invalid]="visitErrors()['weight']?'true':null" aria-describedby="visit-weight-error" (beforeinput)="guardVitalInput($event,'weight')" (paste)="guardVitalPaste($event,'weight')" (input)="validateVisitField(consultation,'weight')" /><small id="visit-weight-error" class="field-error" aria-live="polite">{{visitErrors()['weight']||''}}</small></label>
+              <label>Pulse (bpm)<input name="pulse" inputmode="numeric" placeholder="72" maxlength="3" pattern="[0-9]{1,3}" title="Enter a whole number from 1 to 500 bpm" [value]="edit().pulse??''" [attr.aria-invalid]="visitErrors()['pulse']?'true':null" aria-describedby="visit-pulse-error" (beforeinput)="guardVitalInput($event,'pulse')" (paste)="guardVitalPaste($event,'pulse')" (input)="validateVisitField(consultation,'pulse')" /><small id="visit-pulse-error" class="field-error" aria-live="polite">{{visitErrors()['pulse']||''}}</small></label>
+              <label class="visit-wide">Chief complaints @if(completeAttempt()){<span class="required-mark">*</span>}<textarea name="complaints" maxlength="3000" [value]="edit().complaints" [attr.aria-invalid]="visitErrors()['complaints']?'true':null" aria-describedby="visit-complaints-error" (input)="validateVisitField(consultation,'complaints')"></textarea><small id="visit-complaints-error" class="field-error" aria-live="polite">{{visitErrors()['complaints']||''}}</small></label>
+              <label class="visit-wide">Clinical examination<textarea name="examination" maxlength="3000" [value]="edit().examination"></textarea></label>
+              <label class="visit-wide">Diagnosis @if(completeAttempt()){<span class="required-mark">*</span>}<textarea name="diagnosis" maxlength="3000" [value]="edit().diagnosis" [attr.aria-invalid]="visitErrors()['diagnosis']?'true':null" aria-describedby="visit-diagnosis-error" (input)="validateVisitField(consultation,'diagnosis')"></textarea><small id="visit-diagnosis-error" class="field-error" aria-live="polite">{{visitErrors()['diagnosis']||''}}</small></label>
+              <label class="visit-wide">Medical history<input name="medicalHistory" maxlength="3000" [value]="edit().medicalHistory??''" /></label>
+              <label class="visit-wide">Doctor notes<input name="doctorNotes" maxlength="3000" [value]="edit().doctorNotes??''" /></label>
+              <label class="visit-wide">Treatment plan<textarea name="plan" maxlength="3000" [value]="edit().plan"></textarea></label>
+              <label>Follow-up date<input name="followUp" type="date" [value]="edit().followUp??''" [attr.aria-invalid]="visitErrors()['followUp']?'true':null" aria-describedby="visit-followup-error" (change)="validateVisitField(consultation,'followUp')" /><small id="visit-followup-error" class="field-error" aria-live="polite">{{visitErrors()['followUp']||''}}</small></label>
+            </div>
+            <div class="actions"><button class="outline" type="button" [disabled]="pending()" (click)="saveVisit(consultation,false)">{{pending()?'Saving…':'Save draft'}}</button><button class="solid" type="submit" [disabled]="pending()">{{pending()?'Saving…':'Complete consultation'}}</button></div>
+          </form>
+        </clinic-crud-modal>
+      }
+      @if(selectedVisit();as record){<clinic-crud-modal title="Consultation details" (closed)="closeVisitDetails()">
+        <div class="visit-details-grid"><div><small>Visit date</small><strong>{{record.date}}</strong></div><div><small>Patient</small><strong>{{patient().firstName}} {{patient().lastName}} · {{patient().number}}</strong></div><div><small>Doctor</small><strong>{{record.doctorName||'—'}}</strong></div><div><small>Status</small><strong>{{record.completed?'Completed':'Draft'}}</strong></div><div><small>Diagnosis</small><strong>{{record.diagnosis||'—'}}</strong></div><div><small>Blood pressure</small><strong>{{record.bloodPressure||'—'}}</strong></div><div><small>Temperature</small><strong>{{record.temperature?record.temperature+' °C':'—'}}</strong></div><div><small>Weight</small><strong>{{record.weight?record.weight+' kg':'—'}}</strong></div><div><small>Pulse</small><strong>{{record.pulse||'—'}}</strong></div><div><small>Consultation fee</small><strong>₹{{record.fee||0}}</strong></div><div class="visit-wide"><small>Chief complaints</small><p>{{record.complaints||'—'}}</p></div><div class="visit-wide"><small>Clinical examination</small><p>{{record.examination||'—'}}</p></div><div class="visit-wide"><small>Medical history</small><p>{{record.medicalHistory||'—'}}</p></div><div class="visit-wide"><small>Doctor notes</small><p>{{record.doctorNotes||'—'}}</p></div><div class="visit-wide"><small>Treatment plan</small><p>{{record.plan||'—'}}</p></div><div><small>Follow-up</small><strong>{{record.followUp||'—'}}</strong></div></div>
+        <div class="prescription-actions">
+  <button type="button" class="outline" (click)="consultationDocument(record,'view')">View report PDF</button>
+  <button type="button" class="outline" (click)="consultationDocument(record,'print')">Print report</button>
+  <button type="button" class="outline" (click)="consultationDocument(record,'download')">Download report PDF</button>
+</div>
+<section class="visit-revisions"><h3>Revision history</h3>@if(revisionLoading()){<div class="skeleton-line"></div>}@else{@if(revisionLines().length){<clinic-data-table label="Consultation revisions"><table><thead><tr><th>Date and time</th><th>Action</th><th>Updated by</th></tr></thead><tbody>@for(a of revisionLines();track $index){<tr><td>{{a.at}}</td><td>{{a.action}}</td><td>{{a.actor}}</td></tr>}</tbody></table></clinic-data-table>}@else{<p>No earlier revisions.</p>}}</section>
+        @if(!record.completed){<button class="solid" type="button" (click)="editVisitDraft(record)">Edit draft</button>}
+      </clinic-crud-modal>}
     }
     @case ('Prescriptions') {
       <button class="solid" (click)="composing.set(true)">+ New prescription</button>
@@ -116,48 +107,14 @@
         </button>
       }
       </clinic-crud-modal>}
-      <section class="secondary">
-        <h2>Prescription history</h2>
-        @for (record of prescriptions(); track record.id) {
-          <details class="secondary" [class.print-prescription]="print() === record.id">
-            <summary>{{ record.issuedAt.slice(0, 10) }} · {{ record.doctorName }}</summary>
-            <div class="prescription-document">
-              <h2>{{ clinicName() }} · Prescription</h2>
-              <p>{{ patient().firstName }} {{ patient().lastName }} · {{ patient().number }}</p>
-              <p>{{ record.issuedAt.slice(0, 10) }} · {{ record.doctorName }}</p>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Medicine</th>
-                    <th>Strength</th>
-                    <th>Dosage</th>
-                    <th>Frequency</th>
-                    <th>Duration</th>
-                    <th>Instructions</th><th>Qty × price − discount</th><th>Amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (item of record.items; track $index) {
-                    <tr>
-                      <td>{{ item.medicine }}</td>
-                      <td>{{ item.strength }}</td>
-                      <td>{{ item.dosage }}</td>
-                      <td>{{ item.frequency }}</td>
-                      <td>{{ item.duration }}</td>
-                      <td>{{ item.instructions }}</td><td>{{item.quantity}} × {{item.unitPrice}} − {{item.discount}}</td><td>{{item.total}}</td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
-            </div>
-            <button class="link print-hidden" type="button" (click)="printPrescription(record.id)">
-              Print prescription
-            </button><button class="link print-hidden" (click)="downloadPrescription(record)">Download prescription PDF</button><button (click)="medicineSlip(record,'view')">View medicine slip</button><button (click)="medicineSlip(record,'print')">Print medicine slip</button><button (click)="medicineSlip(record,'download')">Download medicine slip PDF</button>
-          </details>
-        } @empty {
-          <p>No prescriptions issued.</p>
-        }
+      <section class="secondary prescription-directory">
+        <div class="visit-directory-head"><div><h2>Prescription Directory</h2><p>Prescription records for this patient</p></div><button class="solid" type="button" (click)="composing.set(true)"><clinic-icon name="plus"/> New Prescription</button></div>
+        <clinic-data-table label="Prescription directory"><table class="visit-table"><thead><tr><th>Prescription No.</th><th>Date</th><th>Doctor</th><th>Medicines</th><th>Medicine total</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+          @for(record of prescriptions();track record.id){<tr><td>RX-{{record.id.slice(0,8).toUpperCase()}}</td><td>{{record.issuedAt.slice(0,10)}}</td><td>{{record.doctorName}}</td><td>{{record.items.length}}</td><td>₹{{medicineTotal(record)}}</td><td><span class="visit-status complete">Issued</span></td><td class="prescription-actions"><button type="button" class="outline" (click)="openPrescription(record)">View</button><button type="button" class="icon-action" title="Print prescription" (click)="downloadPrescription(record,'print')"><clinic-icon name="printer"/></button><button type="button" class="icon-action" title="Download prescription" (click)="downloadPrescription(record)"><clinic-icon name="download"/></button><button type="button" class="icon-action" title="View medicine slip" (click)="medicineSlip(record,'view')"><clinic-icon name="file-text"/></button></td></tr>}
+          @empty{<tr><td colspan="7" class="visit-empty">No prescriptions issued.</td></tr>}
+        </tbody></table></clinic-data-table>
       </section>
+      @if(prescriptionDetail();as record){<clinic-crud-modal title="Prescription details" (closed)="closePrescription()"><div class="prescription-document"><h2>{{clinicName()}} · Prescription</h2><p>{{patient().firstName}} {{patient().lastName}} · {{patient().number}}</p><p>{{record.issuedAt.slice(0,10)}} · {{record.doctorName}}</p><clinic-data-table label="Prescription medicines"><table><thead><tr><th>Medicine</th><th>Strength</th><th>Dosage</th><th>Frequency</th><th>Duration</th><th>Instructions</th><th>Quantity</th><th>Amount</th></tr></thead><tbody>@for(item of record.items;track $index){<tr><td>{{item.medicine}}</td><td>{{item.strength}}</td><td>{{item.dosage}}</td><td>{{item.frequency}}</td><td>{{item.duration}}</td><td>{{item.instructions}}</td><td>{{item.quantity}}</td><td>₹{{item.total||0}}</td></tr>}</tbody></table></clinic-data-table></div><div class="prescription-actions"><button class="outline" type="button" (click)="downloadPrescription(record,'view')">View Prescription PDF</button><button class="outline" type="button" (click)="downloadPrescription(record,'print')">Print Prescription</button><button class="outline" type="button" (click)="downloadPrescription(record)">Download PDF</button><button class="outline" type="button" (click)="medicineSlip(record,'view')">View Medicine Slip</button><button class="outline" type="button" (click)="medicineSlip(record,'print')">Print Medicine Slip</button><button class="outline" type="button" (click)="medicineSlip(record,'download')">Download Medicine Slip</button></div></clinic-crud-modal>}
     }
     @case ('Billing') {
       <form
@@ -194,10 +151,10 @@
       <section class="secondary">
         <h2>Bills and balances</h2>
         @for (bill of bills(); track bill.id) {
-          <details class="secondary">
-            <summary>
+          <section class="secondary bill-record">
+            <h3>
               {{ bill.createdAt.slice(0, 10) }} · ₹{{ bill.total }} total · ₹{{ bill.paid }} paid
-            </summary>
+            </h3>
             <ul>
               @for (item of bill.items; track $index) {
                 <li>{{ item.description }} · ₹{{ item.amount }}</li>
@@ -230,7 +187,7 @@
                 <button type="submit" class="outline" [disabled]="pending()">Record payment</button>
               </form>
             }
-          </details>
+          </section>
         } @empty {
           <p>No bills recorded.</p>
         }

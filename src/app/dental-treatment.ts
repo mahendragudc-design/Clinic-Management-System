@@ -1,6 +1,7 @@
 import { ClinicCalendar } from './clinic-calendar';
 import { Component, effect, inject, input, signal } from '@angular/core';
 import { ClinicApi } from './clinic-api';
+import { CrudModal } from './crud-modal';
 
 interface ProcedureLine {
   tooth: number;
@@ -20,17 +21,20 @@ interface Treatment {
 }
 
 @Component({
-  imports: [ClinicCalendar],
+  imports: [ClinicCalendar,CrudModal],
   selector: 'clinic-dental-treatment',
   templateUrl: './dental-treatment.html',
 })
 export class DentalTreatment {
   private readonly api = inject(ClinicApi);
   readonly patientId = input.required<string>();
+  readonly patientName=input('');
   protected readonly treatments = signal<Treatment[]>([]);
   protected readonly procedures = signal<ProcedureLine[]>([]);
   protected readonly pending = signal(false);
   protected readonly message = signal('');
+  protected readonly addingPlan=signal(false);
+  protected readonly selectedTreatment=signal<Treatment|null>(null);
 
   constructor() {
     effect((onCleanup) => {
@@ -75,6 +79,7 @@ export class DentalTreatment {
       () => {
         this.procedures.set([]);
         form.reset();
+        this.addingPlan.set(false);
       },
     );
   }
@@ -101,6 +106,9 @@ export class DentalTreatment {
       timeStyle: 'short',
     }).format(new Date(iso));
   }
+  protected viewTreatment(record:Treatment){this.selectedTreatment.set(record);}
+  protected closeTreatment(){this.selectedTreatment.set(null);}
+  protected planTotal(record:Treatment){return record.plan.items.reduce((sum,item)=>sum+item.estimate,0);}
 
   private load(id: string) {
     return this.api.get<Treatment[]>('/dental/treatment-plans/' + id).subscribe({

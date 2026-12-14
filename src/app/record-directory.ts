@@ -1,11 +1,11 @@
 import {PatientCare} from './patient-care';
-import {downloadClinicalPdf} from './clinical-pdf';
+import { documentMoney, renderClinicalDocument, type DocumentMode } from './clinical-pdf';
 import { Component, OnDestroy, OnInit, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom, Subscription } from 'rxjs';
 import { ClinicApi, Patient, Session } from './clinic-api';
 import { ClinicCalendar } from './clinic-calendar';
-import { ClinicIcon, DisplayPreferences } from './clinic-ui';
+import { ClinicIcon, DisplayPreferences, SearchSelect, SearchSelectOption } from './clinic-ui';
 import { CrudModal } from './crud-modal';
 import { ConfirmAction } from './clinic-confirm';
 import { UpiPanel } from './upi';
@@ -18,7 +18,7 @@ interface Row extends Patient {
   createdAt:string;total:number;paid:number;cancelled:boolean;integrated:boolean;discount:number;taxAmount:number;taxRate:number;items:Line[];
 }
 interface Result {rows:Row[];count:number;page:number;stats:Record<string,number>}
-@Component({selector:'clinic-record-directory',imports:[PatientCare,RecordDirectory,FormsModule,ClinicCalendar,ClinicIcon,CrudModal,UpiPanel],templateUrl:'./record-directory.html'})
+@Component({selector:'clinic-record-directory',imports:[PatientCare,RecordDirectory,FormsModule,ClinicCalendar,ClinicIcon,SearchSelect,CrudModal,UpiPanel],templateUrl:'./record-directory.html'})
 export class RecordDirectory implements OnInit,OnDestroy {
   readonly section=input.required<Section>();readonly session=input.required<Session>();readonly prefill=input<Patient|null>(null);readonly historyContext=input(false);
   readonly move=output<{page:string;patient:Patient}>();readonly notice=output<string>();
@@ -28,14 +28,14 @@ export class RecordDirectory implements OnInit,OnDestroy {
   readonly upiStatus=signal<'loading'|'enabled'|'disabled'|'error'>('loading');
   showActions(event:MouseEvent,r:Row){const box=(event.currentTarget as HTMLElement).getBoundingClientRect();this.menuX=Math.max(8,Math.min(window.innerWidth-190,box.right-180));this.menuY=Math.max(8,Math.min(window.innerHeight-this.actions(r).length*37-18,box.bottom+4));this.menuRow.set(r);}
   refreshSelected(id:string){this.reload();this.api.get<Row>('/directory/invoices/'+id).subscribe({next:r=>{if(this.selected()?.id===id)this.selected.set(r);}});}
-  readonly busy=signal(false);readonly loading=signal(true);
+  readonly busy=signal(false);readonly loading=signal(true);readonly patientSearchLoading=signal(false);
   readonly error=signal('');readonly modalError=signal('');readonly patients=signal<Patient[]>([]);readonly doctors=signal<{id:string;displayName:string}[]>([]);
   readonly ledger=signal<{id:string;receivedAt:string;method:string;reference?:string;amount:number}[]>([]);readonly lines=signal<Line[]>([]);
   readonly states=['Scheduled','Confirmed','Waiting','In Progress','Completed','Cancelled','No Show'];
   term='';status='';sort='recent';from='';to='';doctor='';size=10;filters=false;pick='';patientId='';
-  private list?:Subscription;private lookup?:Subscription;private timer?:ReturnType<typeof setTimeout>;
+  private list?:Subscription;private lookup?:Subscription;private timer?:ReturnType<typeof setTimeout>;private lookupTimer?:ReturnType<typeof setTimeout>;
   ngOnInit(){const patient=this.prefill();if(patient && (this.section()!=='Appointments'||this.historyContext()))this.term=patient.number;this.reload();if(patient&&this.section()==='Patients')this.api.get<Result>(this.path,{search:patient.number}).subscribe(data=>{const match=data.rows.find(row=>row.id===patient.id);if(match)this.open('View',match);});if(this.section()==='Billing')this.api.get<{enabled:boolean}>('/upi/settings').subscribe({next:m=>this.upiStatus.set(m.enabled?'enabled':'disabled'),error:()=>this.upiStatus.set('error')});if(this.section()==='Appointments')this.api.get<{id:string;displayName:string}[]>('/doctors').subscribe(d=>this.doctors.set(d));if(this.prefill()&&this.section()==='Appointments'&&!this.historyContext())this.open('New');}
-  ngOnDestroy(){this.list?.unsubscribe();this.lookup?.unsubscribe();clearTimeout(this.timer);}
+  ngOnDestroy(){this.list?.unsubscribe();this.lookup?.unsubscribe();clearTimeout(this.timer);clearTimeout(this.lookupTimer);}
   get path(){return '/directory/'+({Patients:'patients',Appointments:'appointments',Billing:'invoices'}[this.section()]);}
   get heading(){return this.section()==='Billing'?'Invoice Management':this.section();}
   get addLabel(){return {Patients:'New Registration',Appointments:'New Appointment',Billing:'Create Invoice'}[this.section()];}
@@ -47,6 +47,7 @@ export class RecordDirectory implements OnInit,OnDestroy {
   get modalTitle(){const a=this.active();if(a==='New')return this.addLabel;if(a==='Edit'||a==='View')return a+' '+({Patients:'Patient',Appointments:'Appointment',Billing:'Invoice'}[this.section()]);return a??'';}
   get saveLabel(){return this.active()==='New'?({Patients:'Register Patient',Appointments:'Book appointment',Billing:'Create Invoice'}[this.section()]):this.active()==='Edit'?'Update '+({Patients:'Patient',Appointments:'Appointment',Billing:'Invoice'}[this.section()]):this.active()==='Reschedule'?'Save appointment':'Record payment';}
   get clinical(){return this.session().modules.some(m=>m.name==='Visits');}
+  get patientOptions():SearchSelectOption[]{const found=this.patients().map(p=>({value:p.id,label:`${p.firstName} ${p.lastName} · ${p.number}`,detail:p.mobile}));const p=this.prefill();return p&&!found.some(o=>o.value===p.id)?[{value:p.id,label:`${p.firstName} ${p.lastName} · ${p.number}`,detail:p.mobile},...found]:found;}
   invoice(r:Row){return 'INV-'+r.id.replaceAll('-','').toUpperCase();}
   money(n:number){return this.ui.amount(n);}
   date(iso:string,time=false){return iso?new Intl.DateTimeFormat(this.ui.locale(),{timeZone:'Asia/Kolkata',...(time?{timeStyle:'short' as const}:{dateStyle:'medium' as const})}).format(new Date(iso)):'—';}
@@ -58,7 +59,20 @@ export class RecordDirectory implements OnInit,OnDestroy {
     this.loading.set(true);this.list=this.api.get<Result>(this.path,{...(this.historyContext()&&this.prefill()?{patientId:this.prefill()!.id}:{}),search:this.term,status:this.status,sort:this.sort,doctor:this.doctor,...(this.from?{from:this.from}:{}),...(this.to?{to:this.to}:{}),page,size:this.size}).subscribe({
     next:d=>{this.rows.set(d.rows);this.count.set(d.count);this.page.set(d.page);this.stats.set(d.stats);this.loading.set(false);},
     error:()=>{this.loading.set(false);this.error.set('Could not load records. Please refresh the directory.');}});}
-  findPatients(){this.lookup?.unsubscribe();this.lookup=this.api.search(this.pick).subscribe({next:d=>this.patients.set(d.patients),error:()=>this.modalError.set('Patient search failed.')});}
+  findPatients(query=this.pick){this.pick=query;this.lookup?.unsubscribe();clearTimeout(this.lookupTimer);const term=query.trim();if(term.length<2){this.patients.set([]);this.patientSearchLoading.set(false);return;}this.patientSearchLoading.set(true);this.lookupTimer=setTimeout(()=>{this.lookup=this.api.search(term,1,'name').subscribe({next:d=>{this.patients.set(d.patients);this.patientSearchLoading.set(false);},error:()=>{this.patientSearchLoading.set(false);this.modalError.set('Patient search failed. Please try again.');}});},300);}
+  selectCard(key:string){
+    const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date());
+    if(this.section()==='Appointments'){
+      if(key==='Today'){const active=this.from===today&&this.to===today;this.from=active?'':today;this.to=active?'':today;this.status='';}
+      else{this.status=this.status===key?'':key;this.from='';this.to='';}
+    }else if(this.section()==='Billing'){
+      const filter=key==='paid'?'Paid':key==='pending'?'Pending':'';this.status=this.status===filter?'':filter;
+    }else if(this.section()==='Patients'){
+      const range=key==='today'?today:key==='month'?today.slice(0,7)+'-01':'';if(range){const active=this.from===range&&this.to===today;this.from=active?'':range;this.to=active?'':today;}else{this.from='';this.to='';}
+    }
+    this.reload(1);
+  }
+  cardActive(key:string){if(this.section()==='Appointments')return key==='Today'?this.from===new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date())&&!!this.to:this.status===key;if(this.section()==='Billing')return key==='paid'?this.status==='Paid':key==='pending'?this.status==='Pending':false;return key==='month'?!!this.from&&this.from.endsWith('-01'):key==='today'?this.from===new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date()):false;}
   actions(r:Row):Action[]{
     if(this.section()==='Patients')return ['View',...(!r.archived?['Edit','Book appointment'] as Action[]:[]),...(this.clinical?['Medical history'] as Action[]:[]),...(!r.archived&&this.session().clinicRole==='Clinic Admin'?['Archive'] as Action[]:[])];
     if(this.section()==='Appointments')return ['View',...(!['Completed','Cancelled','No Show'].includes(r.status)?['Edit','Reschedule',...(this.clinical?['Start consultation']:[]),'Cancel appointment'] as Action[]:[])];
@@ -87,7 +101,7 @@ export class RecordDirectory implements OnInit,OnDestroy {
     }
     if(action==='Record payment')this.paymentRequest=crypto.randomUUID();
     this.selected.set(row??null);this.active.set(action);this.lines.set(row?.items?.map(i=>({...i}))??[{description:'',amount:0}]);
-    if(action==='New'&&this.section()!=='Patients'){this.pick='';this.patientId=this.prefill()?.id??'';this.findPatients();}
+    if(action==='New'&&this.section()!=='Patients'){this.pick='';this.patients.set([]);this.patientSearchLoading.set(false);this.patientId=this.prefill()?.id??'';}
     if(action==='Payment history'&&row){this.ledger.set([]);try{const data=await firstValueFrom(this.api.get<ReturnType<typeof this.ledger>>('/directory/invoices/'+row.id+'/history'));if(this.selected()?.id===row.id)this.ledger.set(data);}catch{this.modalError.set('Could not load payment history.');}}
 
   }
@@ -98,6 +112,10 @@ export class RecordDirectory implements OnInit,OnDestroy {
   addLine(){this.lines.update(l=>[...l,{description:'',amount:0}]);}
   removeLine(i:number){this.lines.update(l=>l.filter((_,n)=>n!==i));}
   async save(form:HTMLFormElement){if(!form.reportValidity())return;
+    if(this.active()==='New' && this.section()!=='Patients' && !this.patientId){
+      this.modalError.set('Select a patient before saving.');
+      return;
+    }
     const v=Object.fromEntries(new FormData(form)) as Record<string,string>, r=this.selected(), mode=this.active();
     await this.mutate(async()=>{
       if(this.section()==='Patients'){
@@ -108,25 +126,97 @@ export class RecordDirectory implements OnInit,OnDestroy {
       else if(mode==='Record payment'&&r){await firstValueFrom(this.api.post('/billing/'+r.id+'/payments',{amount:Number(v['amount']),method:v['method'],requestId:this.paymentRequest,reference:v['reference']}));}
       else{const items=this.lines().filter(i=>i.description||i.amount).map(i=>({description:i.description,amount:Number(i.amount)}));await firstValueFrom(r?this.api.put(this.path+'/'+r.id,{items,version:r.version}):this.api.post('/billing/'+v['patientId'],{items,includeClinical:v['includeClinical']==='on',discount:Number(v['discount']||0),taxRate:Number(v['taxRate']||0)}));}
     },mode==='New'?this.addLabel+' saved.':mode==='Record payment'?'Payment recorded.':'Record updated.');}
-  receipt(r:Row,p:{id:string;receivedAt:string;method:string;reference?:string;amount:number},mode:'view'|'print'|'download'){
-    return downloadClinicalPdf(this.session().name,'Payment receipt',[this.invoice(r),r.patient+' · '+r.number,
-      'Receipt reference: '+p.id,'Payment date: '+this.date(p.receivedAt)+' '+this.date(p.receivedAt,true),
-      'Payment method: '+p.method,'Transaction reference: '+(p.reference||p.id),'Amount received: '+this.money(p.amount),'Invoice total: '+this.money(r.total),
-      'Current outstanding: '+this.money(r.total-r.paid),'Authorized signature __________________'],'Receipt-'+p.id,mode);
+  private chargeTable(r: Row) {
+    return { columns: ['Description', 'Amount'], widths: [123, 50],
+      rows: r.items.map(item => [item.description, documentMoney(item.amount)]) };
   }
-  private async download(r:Row,mode:'download'|'print'='download'){
-    try{
-      const [people,ledger]=await Promise.all([firstValueFrom(this.api.get<{displayName:string;registrationNumber?:string}[]>('/directory/invoices/'+r.id+'/clinicians')),firstValueFrom(this.api.get<ReturnType<typeof this.ledger>>('/directory/invoices/'+r.id+'/history'))]);
-      const issued=new Date(r.createdAt),birth=new Date(r.dateOfBirth);
-      const age=issued.getUTCFullYear()-birth.getUTCFullYear()-(issued.toISOString().slice(5,10)<birth.toISOString().slice(5,10)?1:0);
-      const clinic=this.session();const amounts=(n:number)=>'INR '+n.toFixed(2);
-      await downloadClinicalPdf(clinic.name,'Final invoice',[...[clinic.address,clinic.contactMobile,clinic.contactEmail].filter((v):v is string=>!!v),
-       'Invoice: '+this.invoice(r),'Issued: '+this.date(r.createdAt),r.patient+' | '+r.number+' | '+age+' years | '+r.gender,
-       ...people.map(p=>'Doctor: '+p.displayName+(p.registrationNumber?' | Reg. '+p.registrationNumber:'')),'ITEMIZED CHARGES',
-       ...r.items.map(i=>i.description+'     '+amounts(i.amount)),'Subtotal: '+amounts(r.total+r.discount-r.taxAmount),'Discount: '+amounts(r.discount),
-       'Tax ('+r.taxRate+'%): '+amounts(r.taxAmount),'Grand total: '+amounts(r.total),'Paid: '+amounts(r.paid),'Outstanding: '+amounts(r.cancelled?0:r.total-r.paid),'Status: '+this.billStatus(r),
-       ...ledger.map(p=>this.date(p.receivedAt)+' | '+p.method+' | '+(p.reference||p.id)+' | '+amounts(p.amount)),'Authorized signature __________________'],this.invoice(r),mode,clinic.logo);
-    }catch{this.error.set('Could not generate invoice. Refresh and try again.');}
+
+  private invoiceTotals(r: Row): [string, string][] {
+    const totals: [string, string][] = [
+      ['Subtotal', documentMoney(r.total + r.discount - r.taxAmount)],
+      ['Discount', documentMoney(r.discount)],
+    ];
+    if (r.taxAmount > 0) totals.push(['Tax (' + r.taxRate + '%)', documentMoney(r.taxAmount)]);
+    totals.push(['Grand total', documentMoney(r.total)], ['Total received', documentMoney(r.paid)],
+      ['Outstanding balance', documentMoney(r.cancelled ? 0 : r.total - r.paid)]);
+    return totals;
+  }
+
+  async receipt(r: Row, p: {id: string; receivedAt: string; method: string; reference?: string; amount: number}, mode: DocumentMode) {
+    try {
+      await renderClinicalDocument({
+        brand: this.session(), title: 'Payment receipt', filename: 'Receipt-' + p.id,
+        fields: [
+          ['Receipt number', p.id], ['Invoice number', this.invoice(r)], ['Patient', r.patient], ['Patient ID', r.number],
+          ['Payment date and time', this.documentDate(p.receivedAt)], ['Payment method', p.method],
+          ['Transaction reference', p.reference || '—'], ['Invoice status', this.documentStatus(r)],
+        ],
+        tables: [this.chargeTable(r)],
+        totals: [['Current payment', documentMoney(p.amount)], ...this.invoiceTotals(r)],
+        signature: 'Authorized signature', footer: 'Thank you for your payment.',
+      }, mode);
+    } catch {
+      this.modalError.set('Could not open the receipt. Check popup permissions and try again.');
+    }
+  }
+
+  private documentStatus(r: Row) {
+    const status = this.billStatus(r);
+    return status === 'Partial' ? 'Partially paid' : status;
+  }
+
+  private documentDate(date: string) { return this.date(date) + ' ' + this.date(date, true) + ' IST'; }
+
+  protected async registrationDocument(r: Row, mode: DocumentMode) {
+    const appointment = this.section() === 'Appointments';
+    const title = appointment ? 'Appointment slip' : 'Patient registration slip';
+    const fields: [string, string][] = appointment ? [
+      ['Appointment reference', r.id], ['Patient', r.patient], ['Doctor', r.doctorName || '—'],
+      ['Scheduled for', this.documentDate(r.startsAt)], ['Specialty', r.specialty],
+      ['Visit type', r.type], ['Status', r.status],
+    ] : [
+      ['Patient', r.firstName + ' ' + r.lastName], ['Patient ID', r.number], ['Date of birth', this.date(r.dateOfBirth)],
+      ['Gender', r.gender], ['Mobile', r.mobile], ['Status', r.archived ? 'Archived' : 'Active'],
+    ];
+    try {
+      await renderClinicalDocument({ brand: this.session(), title, fields,
+        filename: (appointment ? 'Appointment-' : 'Registration-') + r.id, signature: 'Authorized signature' }, mode);
+    } catch {
+      this.modalError.set('Could not open the slip. Check popup permissions and try again.');
+    }
+  }
+
+  protected async download(r: Row, mode: DocumentMode = 'download') {
+    const preview = mode === 'download' ? null : window.open('about:blank', '_blank');
+    if (mode !== 'download' && !preview) {
+      this.error.set('Allow popups to open the invoice.');
+      return;
+    }
+    if (preview) preview.opener = null;
+    try {
+      const [people, ledger] = await Promise.all([
+        firstValueFrom(this.api.get<{displayName: string; registrationNumber?: string}[]>('/directory/invoices/' + r.id + '/clinicians')),
+        firstValueFrom(this.api.get<ReturnType<typeof this.ledger>>('/directory/invoices/' + r.id + '/history')),
+      ]);
+      await renderClinicalDocument({
+        brand: this.session(), title: 'Patient invoice', filename: this.invoice(r),
+        fields: [
+          ['Invoice number', this.invoice(r)], ['Issued', this.documentDate(r.createdAt)],
+          ['Patient', r.patient], ['Patient ID', r.number], ['Date of birth', this.date(r.dateOfBirth)],
+          ['Gender', r.gender], ['Status', this.documentStatus(r)],
+          ...people.map((person): [string, string] => ['Doctor', person.displayName
+            + (person.registrationNumber ? ' | Reg. ' + person.registrationNumber : '')]),
+        ],
+        tables: [this.chargeTable(r), {
+          columns: ['Payment date', 'Method', 'Transaction reference', 'Amount'], widths: [42, 30, 64, 37],
+          rows: ledger.map(payment => [this.documentDate(payment.receivedAt), payment.method, payment.reference ?? '—', documentMoney(payment.amount)]),
+        }],
+        totals: this.invoiceTotals(r), signature: 'Authorized signature',
+      }, mode, preview);
+    } catch {
+      preview?.close();
+      this.error.set('Could not generate invoice. Refresh and try again.');
+    }
   }
   exportPage(){const csv=[['Patient ID','Patient name','Gender','Mobile','Blood group'],...this.rows().map(r=>[r.number,r.firstName+' '+r.lastName,r.gender,r.mobile,r.bloodGroup??''])];
     const quote=(v:string)=>'"'+(/^[\s]*[=+@-]/.test(v)?"'":'')+v.replaceAll('"','""')+'"';const url=URL.createObjectURL(new Blob(['\uFEFF'+csv.map(row=>row.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
