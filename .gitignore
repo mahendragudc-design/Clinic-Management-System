@@ -49,3 +49,23 @@ Thumbs.db
 .vs/
 *.user
 /deploy/
+
+# .NET Backend
+**/bin/
+**/obj/
+**/.vs/
+**/publish/
+**/TestResults/
+**/logs/
+
+*.user
+*.suo
+*.bak
+*.mdf
+*.ldf
+*.log
+
+# Sensitive configuration
+**/appsettings*.json
+.env
+.env.*
