@@ -11,7 +11,7 @@ import { ConfirmAction } from './clinic-confirm';
 import { UpiPanel } from './upi';
 
 type Section='Patients'|'Appointments'|'Billing';
-type Action='New'|'View'|'Edit'|'Archive'|'Book appointment'|'Medical history'|'Reschedule'|'Start consultation'|'Cancel appointment'|'Record payment'|'Pay via UPI'|'Payment history'|'Print invoice'|'Download invoice'|'Cancel invoice';
+type Action='New'|'View'|'Edit'|'Archive'|'Book appointment'|'Medical history'|'Reschedule'|'Start consultation'|'Cancel appointment'|'Record payment'|'Pay via UPI'|'Payment history'|'Print invoice'|'Download invoice'|'Cancel invoice'|'WhatsApp message';
 interface Line {description:string;amount:number}
 interface Row extends Patient {
   archived:boolean;version:string;lastVisit:string|null;patientId:string;patient:string;doctorId:string;doctorName:string;startsAt:string;status:string;specialty:string;type:string;
@@ -21,6 +21,7 @@ interface Result {rows:Row[];count:number;page:number;stats:Record<string,number
 @Component({selector:'clinic-record-directory',imports:[PatientCare,RecordDirectory,FormsModule,ClinicCalendar,ClinicIcon,SearchSelect,CrudModal,UpiPanel],templateUrl:'./record-directory.html'})
 export class RecordDirectory implements OnInit,OnDestroy {
   readonly section=input.required<Section>();readonly session=input.required<Session>();readonly prefill=input<Patient|null>(null);readonly historyContext=input(false);
+  readonly communication=output<string>();
   readonly move=output<{page:string;patient:Patient}>();readonly notice=output<string>();
   protected api=inject(ClinicApi);protected ui=inject(DisplayPreferences);private confirm=inject(ConfirmAction);
   readonly rows=signal<Row[]>([]);readonly stats=signal<Partial<Record<string,number>>>({});readonly count=signal(0);readonly page=signal(1);
@@ -75,7 +76,7 @@ export class RecordDirectory implements OnInit,OnDestroy {
   cardActive(key:string){if(this.section()==='Appointments')return key==='Today'?this.from===new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date())&&!!this.to:this.status===key;if(this.section()==='Billing')return key==='paid'?this.status==='Paid':key==='pending'?this.status==='Pending':false;return key==='month'?!!this.from&&this.from.endsWith('-01'):key==='today'?this.from===new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date()):false;}
   actions(r:Row):Action[]{
     if(this.section()==='Patients')return ['View',...(!r.archived?['Edit','Book appointment'] as Action[]:[]),...(this.clinical?['Medical history'] as Action[]:[]),...(!r.archived&&this.session().clinicRole==='Clinic Admin'?['Archive'] as Action[]:[])];
-    if(this.section()==='Appointments')return ['View',...(!['Completed','Cancelled','No Show'].includes(r.status)?['Edit','Reschedule',...(this.clinical?['Start consultation']:[]),'Cancel appointment'] as Action[]:[])];
+    if(this.section()==='Appointments')return ['View',...(!['Completed','No Show'].includes(r.status)?['WhatsApp message'] as Action[]:[]),...(!['Completed','Cancelled','No Show'].includes(r.status)?['Edit','Reschedule',...(this.clinical?['Start consultation']:[]),'Cancel appointment'] as Action[]:[])];
     return ['View',...(!r.integrated&&!r.cancelled&&r.paid===0?['Edit'] as Action[]:[]),...(!r.cancelled&&r.paid<r.total?['Record payment','Pay via UPI'] as Action[]:[]),'Payment history','Print invoice','Download invoice',...(!r.integrated&&!r.cancelled&&r.paid===0?['Cancel invoice'] as Action[]:[])];
   }
   readonly profileTab=signal('Overview');
@@ -87,6 +88,7 @@ export class RecordDirectory implements OnInit,OnDestroy {
   private paymentRequest=crypto.randomUUID();
   async open(action:Action,row?:Row){
     this.menuRow.set(null);this.modalError.set('');if(this.busy())return;this.profileTab.set('Overview');
+    if(row && action==='WhatsApp message'){this.communication.emit(row.id);return;}
     if(row&&(action==='Book appointment'||action==='Medical history')){this.move.emit({page:action==='Book appointment'?'Appointments':'Visits',patient:row});return;}
     if(row&&(action==='Download invoice'||action==='Print invoice')){await this.download(row,action==='Print invoice'?'print':'download');return;}
     if(row&&['Archive','Cancel invoice','Cancel appointment','Start consultation'].includes(action)){

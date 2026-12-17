@@ -1,6 +1,8 @@
 import { CrudModal } from './crud-modal';
+import { SubscriptionAdmin, SubscriptionStatusCard } from './clinic-subscription';
 import { documentMoney, renderClinicalDocument, type DocumentMode } from './clinical-pdf';
 import { RecordDirectory } from './record-directory';
+import { Communications, Pharmacy } from './clinic-extensions';
 import { FieldFeedback } from './field-feedback';
 import { ConfirmAction, ClinicConfirm } from './clinic-confirm';
 import { ClinicIcon, ClinicDataTable, DisplayPreferences } from './clinic-ui';
@@ -62,7 +64,7 @@ const blankVisit = (): AncRecord => ({
 @Component({
   selector: 'app-root',
   hostDirectives: [FieldFeedback],
-  imports: [CrudModal, RecordDirectory, ClinicConfirm, ClinicDashboard, ClinicIcon, ClinicDataTable, ClinicCalendar, FormsModule, NgTemplateOutlet, DentalChart, PatientCare, UpiPanel],
+  imports: [SubscriptionAdmin, SubscriptionStatusCard, Communications, Pharmacy, CrudModal, RecordDirectory, ClinicConfirm, ClinicDashboard, ClinicIcon, ClinicDataTable, ClinicCalendar, FormsModule, NgTemplateOutlet, DentalChart, PatientCare, UpiPanel],
   encapsulation: ViewEncapsulation.None,
   templateUrl: './app.html',
   styleUrl: './app.scss',
@@ -86,13 +88,24 @@ export class App {
   }
   protected readonly groups = computed(()=>{
     const modules=this.session()?.modules??[];
-    return [{title:'Workspace',items:modules.filter(m=>m.core&&!['Billing','Reports','Settings'].includes(m.name))},
+    return [{title:'Workspace',items:modules.filter(m=>m.core&&!['Billing','Reports','Settings','Pharmacy & Inventory'].includes(m.name))},
       {title:'Specialty care',items:modules.filter(m=>!m.core)},
-      {title:'Management',items:modules.filter(m=>['Billing','Reports','Settings'].includes(m.name))}].filter(g=>g.items.length);
+      {title:'Management',items:modules.filter(m=>['Billing','Reports','Settings','Pharmacy & Inventory'].includes(m.name))}].filter(g=>g.items.length);
   });
+  protected readonly communicationAppointment = signal('');
+  protected openCommunication(id: string) {
+    this.communicationAppointment.set(id);
+    this.navigate('Communications');
+  }
   protected readonly query = signal('');
   protected readonly results = signal<Patient[]>([]);
   protected readonly session = signal<Session | null>(null);
+  protected readonly subscriptionBlocked = computed(() => {
+    const session = this.session();
+    return !!session && !['Legacy','Active','Trial Active','Expiring Soon'].includes(session.subscription.status);
+  });
+  protected readonly subscriptionOpen = signal(false);
+  protected readonly subscriptionReminder = signal(false);
   protected readonly page = signal(this.hashPage());
   protected readonly sidebar = signal(false);
   protected readonly message = signal('');
@@ -107,6 +120,12 @@ export class App {
   private directoryVersion = 0;
   protected filterDirectory(value:string){ this.directoryFilter.set(value); this.loadPatients(1); }
   protected readonly patientPage = signal(1);
+  protected readonly patientPageSize = signal(10);
+  protected readonly patientPages = computed(() => Math.max(1, Math.ceil(this.patientCount() / this.patientPageSize())));
+  protected readonly patientPageButtons = computed(() => {
+    const start = Math.max(1, Math.min(this.patientPage() - 1, this.patientPages() - 2));
+    return Array.from({ length: Math.min(3, this.patientPages()) }, (_, index) => start + index);
+  });
   protected readonly patientCount = signal(0);
   protected readonly directoryPage=computed<'Patients'|'Appointments'|'Billing'|null>(()=>{const p=this.page();return (p==='Patients'||p==='Appointments'||p==='Billing')&&this.session()?.modules.some(m=>m.name===p)?p:null;});
   protected readonly bookingPatient=signal<Patient|null>(null);
@@ -260,6 +279,7 @@ export class App {
   protected readonly checkoutToken = location.hash.startsWith('#pay/') ? location.hash.slice(5) : '';
 
   constructor() {
+    this.credentials.subscriptionBlocked.subscribe(() => this.checkSubscription());
     if (this.checkoutToken) return;
     this.refreshSession(true);
     addEventListener('hashchange', () => {
@@ -320,7 +340,7 @@ export class App {
     this.message.set('');
     if (this.authMode() === 'setup') {
       this.api
-        .post('/auth/setup', {
+        .post('/auth/register', {
           ...values,
           specialties: this.setupSpecialties(),
           enablePregnancy: this.setupSpecialties().includes('gynecology'),
@@ -329,7 +349,7 @@ export class App {
           next: () => {
             this.authMode.set('login');
             this.busy.set(false);
-            this.message.set('Clinic created. Sign in with your administrator account.');
+            this.message.set('Registration received. Clinical access requires Super Admin approval.');
           },
           error: (error) => this.fail(error),
         });
@@ -352,6 +372,8 @@ export class App {
   }
 
   private clearSession() {
+    this.subscriptionOpen.set(false);
+    this.subscriptionReminder.set(false);
     clearTimeout(this.refreshTimer);
     history.replaceState(null, '');
     this.credentials.clear();
@@ -387,6 +409,7 @@ export class App {
       next: (result) => {
         this.acceptToken(result.accessToken);
         if (initial) this.loadSession();
+        else this.checkSubscription();
       },
       error: (error) => {
         this.busy.set(false);
@@ -402,13 +425,38 @@ export class App {
     });
   }
 
+  protected checkSubscription() {
+    if (this.session()?.clinicRole === 'Super Admin') return;
+    this.api.get<Session['subscription']>('/subscription/').subscribe({
+      next: subscription => {
+        const blocked = this.subscriptionBlocked();
+        this.session.update(session => session ? {...session, subscription} : session);
+        this.handleReminder();
+        if (blocked && !this.subscriptionBlocked()) this.loadSession();
+      },
+      error: error => this.fail(error)
+    });
+  }
+
+  private handleReminder() {
+    const session = this.session();
+    if (session?.subscription.status !== 'Expiring Soon') this.subscriptionReminder.set(false);
+    if (session?.clinicRole !== 'Clinic Admin' || !session.subscription.remind) return;
+    this.api.post<{show?: boolean} | null>('/subscription/reminder', {}).subscribe({
+      next: result => { if (result?.show && this.session()?.subscription.status === 'Expiring Soon') this.subscriptionReminder.set(true); },
+      error: error => this.fail(error)
+    });
+  }
+
   private loadSession() {
     this.api.get<Session>('/auth/session').subscribe({
       next: (session) => {
         this.session.set(session);
         this.busy.set(false);
+        if (session.clinicRole === 'Super Admin' || this.subscriptionBlocked()) return;
+        this.handleReminder();
         if (!session.modules.some((module) => module.name === this.page()))
-          this.navigate('Dashboard');
+          this.navigate(session.clinicRole === 'Pharmacist' ? 'Pharmacy & Inventory' : 'Dashboard');
         else {
           this.loadPage();
           const patientId = history.state?.patientId;
@@ -429,7 +477,7 @@ export class App {
   }
 
   protected readonly staffDialog=signal(false);
-  protected readonly clinicStaff=signal<{id:string;displayName:string;email:string;clinicRole:string}[]>([]);
+  protected readonly clinicStaff=signal<{id:string;displayName:string;email:string;clinicRole:string;phoneNumber?:string}[]>([]);
   private loadPage() {
     if(this.page()==='Settings' && this.session()?.clinicRole==='Clinic Admin')
       this.api.get<ReturnType<typeof this.clinicStaff>>('/directory/users').subscribe({next:rows=>this.clinicStaff.set(rows),error:e=>this.fail(e)});
@@ -477,7 +525,7 @@ export class App {
 
   protected loadPatients(page: number) {
     const version = ++this.directoryVersion;
-    this.api.search(this.directoryFilter(), page,this.directorySort()).subscribe({
+    this.api.search(this.directoryFilter(), page, this.directorySort(), this.patientPageSize()).subscribe({
       next: (result) => {
         if(version!==this.directoryVersion)return;
         this.patients.set(result.patients);

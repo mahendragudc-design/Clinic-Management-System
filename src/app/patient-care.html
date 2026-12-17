@@ -83,7 +83,13 @@
         (submit)="$event.preventDefault(); addMedicine(medicine)"
       >
 
-        <label>Medicine<input name="medicine" required maxlength="150" /></label>
+                <label>Find clinic stock<input type="search" aria-label="Find clinic stock" maxlength="100" (change)="searchStock($any($event.target).value)"></label>
+        <label>Clinic stock medicine<select aria-label="Clinic stock medicine" (change)="selectStock(medicine,$any($event.target).value)">
+          <option value="">Manual or external medicine</option>
+          @for(item of stockOptions();track item.id){<option [value]="item.id">{{item.name}} · {{item.strength}} · {{item.available}} available{{item.available===0?' · Out of stock':item.available<=item.minimumStock?' · Low stock':''}}</option>}
+        </select></label>
+        <input name="stockMedicineId" type="hidden">
+        <label>Medicine<input name="medicine" required maxlength="150" (input)="selectStock(medicine,'')" /></label>
         <label>Strength<input name="strength" maxlength="120" /></label>
         <label>Dosage<input name="dosage" required maxlength="120" /></label>
         <label>Frequency<input name="frequency" required maxlength="120" /></label>

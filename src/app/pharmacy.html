@@ -1,0 +1,75 @@
+<header class="crud-header"><div><h1>Pharmacy &amp; Inventory</h1><p>Medicine stock and confirmed receipts</p></div>
+@if(session().clinicRole==="Clinic Admin"){<button class="solid" type="button" (click)="open('medicine')">+ New medicine</button>}</header>
+@if(status()){<p class="status-message" role="status">{{status()}}</p>}
+@if(error() && !modal()){<p class="field-error" role="alert">{{error()}}</p>}
+<div class="view-switch"><button type="button" [attr.aria-pressed]="!showDispensing()" (click)="showDispensing.set(false);showSuppliers.set(false)">Stock directory</button><button type="button" [attr.aria-pressed]="showDispensing()" (click)="loadDispensing()">Dispense Medicines</button>@if(session().clinicRole==='Clinic Admin'){<button type="button" [attr.aria-pressed]="showSuppliers()" (click)="findSuppliers()">Suppliers</button>}</div>
+@if(showDispensing()){
+<section class="card crud-list"><header><h2>Prescription dispensing</h2></header>
+<div class="crud-scroll"><table><thead><tr><th>Prescription</th><th>Patient</th><th>Medicine</th><th>Prescribed</th><th>Dispensed</th><th>Remaining</th><th>Actions</th></tr></thead>
+<tbody>@for(record of queue().rows;track record.id){<tr><td>RX-{{record.prescriptionId.slice(0,8)}}</td><td>{{record.patient}}</td><td>{{record.medicine}}</td><td>{{record.quantity}}</td><td>{{record.dispensed}}</td><td>{{record.quantity-record.dispensed}}</td>
+<td>@if(record.dispensed<record.quantity){<button class="outline" type="button" (click)="openDispense(record)">Dispense</button>}@else{Completed}</td></tr>}@empty{<tr><td colspan="7">No stock-linked prescriptions.</td></tr>}</tbody></table></div>
+<footer class="crud-pager"><span>{{queue().count}} records · Page {{queue().page}}</span><button class="outline" [disabled]="queue().page<=1" (click)="loadDispensing(queue().page-1)">Previous</button><button class="outline" [disabled]="queue().page*10>=queue().count" (click)="loadDispensing(queue().page+1)">Next</button></footer>
+</section>
+@if(selectedDispense();as record){<clinic-crud-modal title="Confirm medicine dispensing" formId="dispense-form" submitLabel="Confirm dispensing" [busy]="busy()" (closed)="selectedDispense.set(null)">
+<form id="dispense-form" #dispensing class="crud-form" (submit)="$event.preventDefault();dispense(dispensing)">
+<p>{{record.medicine}} · {{record.patient}} · {{record.quantity-record.dispensed}} remaining</p>
+<label>Quantity *<input name="quantity" type="number" required min="1" step="1" [max]="record.quantity-record.dispensed"></label>
+</form>@if(error()){<p class="field-error" role="alert">{{error()}}</p>}</clinic-crud-modal>}
+}@else if(showSuppliers()){
+<section class="card crud-list"><header><h2>Supplier Directory</h2><button type="button" class="solid" (click)="editingSupplier.set('new')">+ New supplier</button></header>
+<div class="crud-toolbar"><label class="crud-search"><input type="search" aria-label="Search suppliers" placeholder="Search supplier name" (change)="supplierSearch.set($any($event.target).value);findSuppliers()"></label></div>
+<div class="crud-scroll"><table><thead><tr><th>Supplier</th><th>Contact</th><th>Mobile</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+@for(s of suppliers().rows;track s.id){<tr><td>{{s.name}}</td><td>{{s.contact||'—'}}</td><td>{{s.mobile||'—'}}</td><td>{{s.active?'Active':'Inactive'}}</td><td><button type="button" class="outline" (click)="editingSupplier.set(s)">View / Edit</button></td></tr>}
+@empty{<tr><td colspan="5">No matching suppliers.</td></tr>}</tbody></table></div>
+<footer class="crud-pager"><span>{{suppliers().count}} suppliers · Page {{suppliers().page}}</span><button class="outline" [disabled]="suppliers().page<=1" (click)="findSuppliers(suppliers().page-1)">Previous</button><button class="outline" [disabled]="suppliers().page*10>=suppliers().count" (click)="findSuppliers(suppliers().page+1)">Next</button></footer>
+</section>
+@if(editingSupplier();as current){<clinic-crud-modal [title]="current==='new'?'Add supplier':'Supplier details'" formId="supplier-form" submitLabel="Save supplier" [busy]="busy()" (closed)="editingSupplier.set(null)">
+@if(error()){<p class="field-error" role="alert">{{error()}}</p>}
+<form id="supplier-form" #supplierForm class="crud-form" (submit)="$event.preventDefault();saveSupplier(supplierForm)">
+<label>Supplier name *<input name="name" required maxlength="140" [value]="current==='new'?'':current.name"></label>
+<label>Contact person<input name="contact" maxlength="140" [value]="current==='new'?'':current.contact??''"></label>
+<label>Mobile<input name="mobile" type="tel" maxlength="32" [value]="current==='new'?'':current.mobile??''"></label>
+<label>Email<input name="email" type="email" maxlength="254" [value]="current==='new'?'':current.email??''"></label>
+<label>Address<input name="address" maxlength="500" [value]="current==='new'?'':current.address??''"></label>
+<label>Tax number<input name="taxNumber" maxlength="20" [value]="current==='new'?'':current.taxNumber??''"></label>
+<label><span><input type="checkbox" name="active" [checked]="current==='new'||current.active"> Active supplier</span></label>
+</form>
+</clinic-crud-modal>}
+}@else{
+<div class="crud-stats">
+  @for(card of cards;track card.key){
+    <button type="button" class="crud-stat" [attr.data-card]="card.tone" [class.active]="activeFilter()===card.key"
+      [attr.aria-pressed]="activeFilter()===card.key" (click)="activeFilter.set(card.key);load()">
+      <span>{{card.label}}</span><strong>{{stats()[card.key] ?? '—'}}</strong>
+    </button>
+  }
+</div>
+<section class="card crud-list">
+<header><h2>Medicine Stock Directory</h2>@if(session().clinicRole==="Clinic Admin"){<button type="button" class="outline" [disabled]="exporting()" (click)="downloadStock()">{{exporting()?'Generating PDF…':'Download stock PDF'}}</button>}</header>
+<div class="crud-toolbar"><label class="crud-search"><input type="search" maxlength="100" aria-label="Search medicines" placeholder="Search medicine or strength" (input)="filter($any($event.target).value)"></label></div>
+<div class="crud-scroll" [attr.aria-busy]="loading()"><table><thead><tr><th>Medicine</th><th>Strength</th><th>Available stock</th><th>Status</th><th>Actions</th></tr></thead>
+<tbody>@for(m of result().rows;track m.id){<tr><td>{{m.name}}</td><td>{{m.strength || '—'}}</td><td>{{m.available}}</td><td><span class="pill">{{m.available===0?'Out of stock':m.available<=m.minimumStock?'Low stock':'Available'}}</span></td>
+<td>@if(session().clinicRole==="Clinic Admin"){<button type="button" class="outline" (click)="open('receipt',m)">Receive stock</button> <button type="button" class="outline" (click)="open('history',m)">History</button>}</td></tr>}
+@empty{<tr><td colspan="5">{{loading()?'Loading medicines…':'No matching medicines.'}}</td></tr>}</tbody></table></div>
+<footer class="crud-pager"><span>{{result().count}} matching medicines · Page {{result().page}}</span><button class="outline" [disabled]="result().page<=1 || loading()" (click)="load(result().page-1)">Previous</button><button class="outline" [disabled]="result().page*10>=result().count || loading()" (click)="load(result().page+1)">Next</button></footer>
+</section>
+}
+@if(modal();as mode){<clinic-crud-modal [title]="mode==='medicine'?'Add medicine':mode==='receipt'?'Receive stock · '+medicine()?.name:'Stock receipts · '+medicine()?.name" [formId]="mode==='history'?'':'pharmacy-form'" [submitLabel]="mode==='receipt'?'Confirm stock receipt':'Save medicine'" [busy]="busy()" (closed)="modal.set(null);error.set('')">
+@if(error()){<p class="field-error" role="alert">{{error()}}</p>}
+@if(mode==='history'){
+<div class="crud-scroll"><table><thead><tr><th>Batch</th><th>Supplier</th><th>Expiry</th><th>Quantity</th><th>Unit cost</th></tr></thead><tbody>
+@for(r of receipts().rows;track r.id){<tr><td>{{r.batch}}</td><td>{{r.supplier}}</td><td>{{r.expiry}}</td><td>{{r.quantity}}</td><td>₹{{r.unitCost}}</td></tr>}
+@empty{<tr><td colspan="5">No stock receipts yet.</td></tr>}</tbody></table></div>
+<footer class="crud-pager"><span>Page {{receipts().page}}</span><button class="outline" [disabled]="receipts().page<=1" (click)="history(receipts().page-1)">Previous</button><button class="outline" [disabled]="receipts().page*10>=receipts().count" (click)="history(receipts().page+1)">Next</button></footer>
+}@else{
+<form id="pharmacy-form" #form class="crud-form" (submit)="$event.preventDefault();save(form)">
+@if(mode==='medicine'){
+<label>Medicine name *<input name="name" required maxlength="140"></label><label>Strength<input name="strength" maxlength="80"></label><label>Minimum stock *<input name="minimumStock" type="number" min="0" max="1000000" step="1" value="0" required></label>
+}@else{
+<label>Find active supplier<input type="search" (change)="searchSupplierPicker($any($event.target).value)"></label>
+<label>Supplier from directory<select name="supplierId"><option value="">Use a manual supplier name</option>@for(s of supplierPicker();track s.id){<option [value]="s.id">{{s.name}}</option>}</select></label>
+<label>Manual supplier name<input name="supplier" maxlength="140"></label><label>Batch *<input name="batch" required maxlength="64"></label><label>Expiry *<input name="expiry" type="date" required></label>
+<label>Quantity *<input name="quantity" type="number" min="1" max="1000000" step="1" required></label><label>Unit cost (₹) *<input name="unitCost" type="number" min="0" max="1000000" step="0.01" required></label>
+}
+</form>}
+</clinic-crud-modal>}

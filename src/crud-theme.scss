@@ -34,3 +34,21 @@ body .shell .crud-search input{width:100%;padding-left:36px}
 @media(max-width:390px){.crud-stats{gap:7px}.crud-stat{padding:10px}.crud-stats strong{font-size:22px}.crud-list{padding:12px!important}.crud-pager{justify-content:center}.crud-pager span{font-size:12px}}
 @media print{body:has(.invoice-document) *{visibility:hidden}body:has(.invoice-document) .invoice-document,body:has(.invoice-document) .invoice-document *{visibility:visible}.crud-dialog:has(.invoice-document){position:absolute;inset:0 auto auto 0;margin:0;width:100%;max-height:none;overflow:visible;box-shadow:none;border:0}.crud-dialog:has(.invoice-document)>header,.crud-dialog:has(.invoice-document)>footer{display:none}}
 
+
+.whatsapp-preview {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  line-height: 1.6;
+  background: #e4f7e8;
+  border: 1px solid #bcdcc5;
+  border-radius: 10px;
+  color: #153528;
+  padding: 16px;
+}
+.whatsapp-consent {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 12px 0;
+}

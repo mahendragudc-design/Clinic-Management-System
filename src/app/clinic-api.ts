@@ -1,6 +1,6 @@
 import { HttpClient, HttpInterceptorFn } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
-import { Subject, takeUntil } from 'rxjs';
+import { Subject, takeUntil, tap } from 'rxjs';
 
 export interface ModuleLink {
   code: string;
@@ -9,6 +9,7 @@ export interface ModuleLink {
   core: boolean;
 }
 export interface Session {
+  subscription: LicenseStatus;
   address?:string;contactMobile?:string;contactEmail?:string;logo?:string;
   name: string;
   displayName: string;
@@ -17,6 +18,21 @@ export interface Session {
   pregnancyEnabled: boolean;
   dentalEnabled: boolean;
   modules: ModuleLink[];
+}
+export interface LicenseStatus {
+  status: string;
+  days: number | null;
+  remind: boolean;
+  supportName?: string;
+  supportMobile?: string;
+  license?: {
+    registered: string;
+    plan: string;
+    start?: string;
+    end?: string;
+    amount: number;
+    paid: number;
+  };
 }
 export interface Patient {
   id: string;
@@ -106,6 +122,7 @@ export interface PregnancyProfile {
 export class ClinicCredentials {
   readonly token = signal<string | null>(null);
   readonly ended = new Subject<void>();
+  readonly subscriptionBlocked = new Subject<void>();
 
   clear() {
     this.token.set(null);
@@ -114,12 +131,16 @@ export class ClinicCredentials {
 }
 
 export const clinicAuthInterceptor: HttpInterceptorFn = (request, next) => {
-  const token = inject(ClinicCredentials).token();
+  const credentials = inject(ClinicCredentials);
+  const token = credentials.token();
   return next(
     token && request.url.startsWith('/api/')
       ? request.clone({ setHeaders: { Authorization: 'Bearer ' + token } })
       : request,
-  );
+  ).pipe(tap({error: error => {
+    if (error.status === 403 && error.error?.code === 'subscription_blocked')
+      credentials.subscriptionBlocked.next();
+  }}));
 };
 
 @Injectable({ providedIn: 'root' })
@@ -140,11 +161,12 @@ export class ClinicApi {
     return this.http.put<T>('/api' + path, body).pipe(takeUntil(this.session.ended));
   }
 
-  search(search: string, page = 1, sort = 'name') {
+  search(search: string, page = 1, sort = 'name', size = 20) {
     return this.get<{ patients: Patient[]; count: number; page: number }>('/patients', {
       search,
       sort,
       page,
+      size,
     });
   }
 }

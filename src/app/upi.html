@@ -14,7 +14,12 @@
           <img [src]="p.qr" width="192" height="192" alt="Scan this UPI code to pay the displayed amount" />
           <strong>Scan &amp; pay using a UPI app</strong>
           <small>Google Pay · PhonePe · Paytm</small>
-          <button class="outline" (click)="launch()">Open UPI app</button>
+          @if(mobileUpi){
+            <button type="button" class="outline" (click)="launch()">Open UPI app</button>
+            <small>If the app does not open, scan this QR with another device.</small>
+          }@else{
+            <small>Scan this QR with a UPI app on your phone.</small>
+          }
         </div>
       }
       @if (p.status === 'Pending') {

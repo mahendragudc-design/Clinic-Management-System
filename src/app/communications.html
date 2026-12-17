@@ -1,0 +1,30 @@
+<header class="crud-header"><div><h1>Communications</h1><p>Review appointment messages before opening WhatsApp</p></div></header>
+<section class="card crud-list">
+<header><h2>Smart WhatsApp Communication</h2></header>
+<div class="crud-form">
+<label>Appointment<select aria-label="Appointment" [value]="selected()" [disabled]="busy()" (change)="select($any($event.target).value)">
+<option value="">Select appointment</option>@for(a of eligibleAppointments();track a.id){<option [value]="a.id">{{a.patient}} · {{a.startsAt.slice(0,10)}} · {{a.status}}</option>}
+</select></label>
+<label>Message template<select [value]="kind()" [disabled]="busy() || !selected()" (change)="kind.set($any($event.target).value);prepare()">
+@if(cancellation()){<option value="cancellation">Appointment cancellation</option>}@else{
+<option value="confirmation">Appointment confirmation</option><option value="reminder">Appointment reminder</option><option value="rescheduled">Appointment rescheduling</option>
+}
+</select></label>
+</div>
+@if(!selected() && !error()){<p><small>Completed and no-show appointments are excluded. Choose a cancelled appointment to prepare a cancellation message.</small></p>}
+@if(error()){<p class="field-error" role="alert">{{error()}}</p>}
+@if(preview();as message){
+<p>To +{{message.mobile}}</p><pre class="whatsapp-preview">{{message.text}}</pre>
+<label class="whatsapp-consent"><input type="checkbox" [checked]="consent()" (change)="consent.set($any($event.target).checked)"> Patient agreed to receive this message on WhatsApp</label>
+<button type="button" class="solid" [disabled]="!consent() || busy()" (click)="openWhatsApp()">Open WhatsApp</button>
+<p><small>Review and send in WhatsApp. Opening the app does not confirm delivery.</small></p>
+}
+</section>
+<section class="card crud-list">
+<header><h2>Communication History</h2></header>
+<div class="crud-scroll"><table><thead><tr><th>Patient</th><th>Message</th><th>Initiated at</th><th>Status</th><th>Actions</th></tr></thead>
+<tbody>@for(row of history().rows;track row.id){<tr><td>{{row.patient}}</td><td>{{label(row.kind)}}</td><td>{{row.openedAt.slice(0,16).replace('T',' ')}} UTC</td>
+<td>{{row.confirmedAt?'Staff confirmed sent':'WhatsApp initiated'}}</td><td>@if(!row.confirmedAt){<button type="button" class="outline" [disabled]="busy()" (click)="confirm(row.id)">Confirm sent</button>}</td></tr>}
+@empty{<tr><td colspan="5">No communications recorded.</td></tr>}</tbody></table></div>
+<footer class="crud-pager"><span>{{history().count}} records · Page {{history().page}}</span><button type="button" class="outline" [disabled]="history().page<=1" (click)="loadHistory(history().page-1)">Previous</button><button type="button" class="outline" [disabled]="history().page*10>=history().count" (click)="loadHistory(history().page+1)">Next</button></footer>
+</section>

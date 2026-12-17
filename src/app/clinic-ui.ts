@@ -4,7 +4,7 @@ import { Component, ElementRef, Injectable, computed, effect, inject, input, out
 const icons: Record<string,string> = {
   Dashboard:'layout-dashboard', Patients:'users', Appointments:'calendar-days', Visits:'stethoscope',
   Prescriptions:'pill', Billing:'wallet', Reports:'chart-column', Settings:'settings', 'Follow-ups':'calendar-clock',
-  'Dental Chart':'clipboard-plus', 'Patient Reports':'clipboard-list', 'Pregnancy Tracking':'baby'
+  Communications:'bell', 'Pharmacy & Inventory':'pill', 'Dental Chart':'clipboard-plus', 'Patient Reports':'clipboard-list', 'Pregnancy Tracking':'baby'
 };
 @Component({selector:'clinic-icon',template:'',host:{
   '[style.mask-image]':'url()', 'aria-hidden':'true'

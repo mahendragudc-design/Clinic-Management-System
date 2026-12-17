@@ -166,7 +166,9 @@ export class UpiPanel implements OnInit {
     });
   }
   readonly steps = ['Generate invoice', 'Generate amount-specific UPI QR', 'Pay and submit the bank reference', 'Confirm credit in the receiving bank account', 'Match the transaction to the invoice', 'Update the payment status and balance', 'Issue payment receipt'];
+  readonly mobileUpi = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   launch() {
+    if (!this.mobileUpi) return;
     const intent = this.checkout()?.intent;
     if (intent?.startsWith('upi://pay?')) location.assign(intent);
   }

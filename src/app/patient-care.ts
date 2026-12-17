@@ -7,6 +7,7 @@ import { ClinicCalendar } from './clinic-calendar';
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { UpiPanel } from './upi';
 import { ClinicApi, Patient } from './clinic-api';
+import { firstValueFrom } from 'rxjs';
 
 export type CareMode = 'Visits' | 'Prescriptions' | 'Patient Reports' | 'Billing';
 interface Visit {
@@ -29,6 +30,7 @@ interface Visit {
   completed: boolean;
 }
 interface Medicine {
+  stockMedicineId?: string | null;
   quantity:number;unitPrice:number;discount:number;supplied:boolean;total?:number;
   medicine: string;
   strength: string;
@@ -111,9 +113,31 @@ export class PatientCare {
   protected readonly edit = signal(blankVisit());
   protected readonly composing=signal(false);
   protected editLine=-1;
-  protected editMedicine(i:number,form:HTMLFormElement){const item=this.medicines()[i];for(const [key,val] of Object.entries(item)){const field=form.elements.namedItem(key) as HTMLInputElement|null;if(field){if(field.type==='checkbox')field.checked=!!val;else field.value=String(val);}}this.editLine=i;}
+  protected editMedicine(i:number,form:HTMLFormElement){const item=this.medicines()[i];for(const [key,val] of Object.entries(item)){const field=form.elements.namedItem(key) as HTMLInputElement|null;if(field){if(field.type==='checkbox')field.checked=!!val;else field.value=String(val??'');}}const stock = form.elements.namedItem('stockMedicineId') as HTMLInputElement;stock.value=item.stockMedicineId??'';this.editLine=i;}
   protected async closeComposer(){if(this.medicines().length&&!await this.confirmAction.ask('Discard this prescription draft?'))return;this.medicines.set([]);this.editLine=-1;this.composing.set(false);}
   protected readonly medicines = signal<Medicine[]>([]);
+  protected readonly stockOptions = signal<{id:string;name:string;strength:string;available:number;minimumStock:number}[]>([]);
+  private stockRequest = 0;
+
+  protected async searchStock(value: string) {
+    const request = ++this.stockRequest;
+    this.stockOptions.set([]);
+    if (value.trim().length < 2) return;
+    try {
+      const rows = await firstValueFrom(this.api.get<ReturnType<typeof this.stockOptions>>('/prescriptions/stock-options', {search:value.trim()}));
+      if (request === this.stockRequest) this.stockOptions.set(rows);
+    } catch { if (request === this.stockRequest) this.message.set('Could not load medicine stock.'); }
+  }
+
+  protected selectStock(form: HTMLFormElement, value: string) {
+    const item = this.stockOptions().find(option => option.id === value);
+    const input = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
+    input('stockMedicineId').value = item?.id ?? '';
+    if (!item) return;
+    input('medicine').value = item.name;
+    input('strength').value = item.strength;
+    input('supplied').checked = true;
+  }
   protected readonly prescriptions = signal<Prescription[]>([]);
   protected readonly prescriptionDetail=signal<Prescription|null>(null);
   protected readonly print = signal<string | null>(null);
@@ -230,7 +254,7 @@ export class PatientCare {
     this.medicines.update((items) => [
       ...(this.editLine<0?items:items.slice(0,this.editLine)),
       {
-        quantity:Number(data['quantity']),unitPrice:Number(data['unitPrice']),discount:Number(data['discount']),supplied:data['supplied']==='on',medicine:data['medicine'],
+        stockMedicineId:data['stockMedicineId']||null, quantity:Number(data['quantity']),unitPrice:Number(data['unitPrice']),discount:Number(data['discount']),supplied:data['supplied']==='on',medicine:data['medicine'],
         strength: data['strength'],
         dosage: data['dosage'],
         frequency: data['frequency'],
