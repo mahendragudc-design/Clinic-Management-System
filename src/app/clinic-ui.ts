@@ -19,7 +19,7 @@ export interface SearchSelectOption { value:string; label:string; detail?:string
 @Component({selector:'clinic-search-select',template:`
   <div class="search-select">
     <input type="hidden" [attr.name]="name()||null" [value]="value()" />
-    <button type="button" class="search-select-trigger" [attr.aria-expanded]="opened()" (click)="toggle()">
+    <button type="button" class="search-select-trigger" [attr.aria-expanded]="opened()" [attr.aria-labelledby]="labelId()||null" [attr.aria-invalid]="invalid()?'true':null" [attr.aria-describedby]="descriptionId()||null" (click)="toggle()">
       <span>{{selectedLabel()||placeholder()}}</span><span aria-hidden="true">⌄</span>
     </button>
     @if(opened()){
@@ -32,6 +32,7 @@ export interface SearchSelectOption { value:string; label:string; detail?:string
     }
   </div>`,styles:[`.search-select{position:relative;width:100%}.search-select-trigger{width:100%;min-height:42px;display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left;padding:9px 12px;border:1px solid var(--edge);border-radius:9px;background:var(--paper);color:var(--ink);font:inherit}.search-select-menu{position:fixed;z-index:2000;overflow:auto;padding:6px;background:var(--paper);border:1px solid var(--edge);border-radius:10px;box-shadow:0 12px 30px #10213d30}.search-select-menu>input{width:100%;min-height:38px;padding:8px;border:1px solid var(--edge);border-radius:7px;background:var(--paper);color:var(--ink);font:inherit}.search-select-option{width:100%;display:grid;gap:2px;text-align:left;padding:9px;border:0;border-radius:7px;background:transparent;color:var(--ink);font:inherit;cursor:pointer}.search-select-option:hover,.search-select-option:focus{background:var(--tint)}.search-select-option small,.search-select-state{color:var(--muted);font-size:12px}.search-select-state{padding:12px}`]})
 export class SearchSelect {
+  readonly invalid=input(false);readonly labelId=input('');readonly descriptionId=input('');
   readonly options=input<SearchSelectOption[]>([]);readonly value=input('');readonly name=input('');readonly placeholder=input('Select an option');
   readonly searchPlaceholder=input('Search…');readonly loading=input(false);readonly query=input('');
   readonly valueChange=output<string>();readonly queryChange=output<string>();readonly opened=signal(false);
@@ -76,3 +77,4 @@ export class DisplayPreferences {
   <div><small>{{patient().number}} · {{patient().gender}}</small><h2>{{patient().firstName}} {{patient().lastName}}</h2></div></div>
 `})
 export class PatientHeading {readonly patient=input.required<Patient>();}
+

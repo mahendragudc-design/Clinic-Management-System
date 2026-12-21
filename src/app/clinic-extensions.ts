@@ -1,12 +1,19 @@
+import { ConfirmAction } from './clinic-confirm';
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Appointment, ClinicApi, Session } from './clinic-api';
 import { ClinicCalendar } from './clinic-calendar';
 import { CrudModal } from './crud-modal';
 import { documentMoney, renderClinicalDocument } from './clinical-pdf';
+import { PharmacyAnalytics, StockBatch, DispensedBatch } from './pharmacy-analytics';
+import { PharmacyPurchases } from './pharmacy-purchases';
 
 interface Page<T> { rows: T[]; count: number; page: number }
-interface Medicine { id: string; name: string; strength: string; minimumStock: number; available: number }
+interface Medicine {
+  id:string;name:string;strength:string;minimumStock:number;available:number;active:boolean;version:string;
+  code?:string;genericName?:string;brand?:string;category?:string;manufacturer?:string;dosageForm?:string;unit?:string;
+  defaultPurchasePrice?:number;defaultSellingPrice?:number;taxRate?:number;
+}
 type StatKey = 'total' | 'available' | 'low' | 'outOfStock' | 'expiring' | 'expired';
 interface Receipt { id: string; batch: string; supplier: string; quantity: number; expiry: string; unitCost: number }
 interface DispenseRow { id: string; patient: string; medicine: string; quantity: number; dispensed: number; doctorName: string; prescriptionId: string }
@@ -15,13 +22,20 @@ interface Communication { id: string; patient: string; kind: string; openedAt: s
 
 @Component({
   selector: 'clinic-pharmacy',
-  imports: [CrudModal, ClinicCalendar],
+  imports: [CrudModal, ClinicCalendar, PharmacyAnalytics, PharmacyPurchases],
   templateUrl: './pharmacy.html',
 })
 export class Pharmacy {
   private readonly api = inject(ClinicApi);
   readonly session = input.required<Session>();
   protected readonly showDispensing = signal(false);
+  protected readonly analytics = signal(false);
+  protected readonly purchases = signal(false);
+  protected readonly eligibleBatches = signal<StockBatch[]>([]);
+  protected readonly movement = signal<{medicine?:Medicine;dispense?:DispenseRow} | null>(null);
+  protected readonly batches = signal<StockBatch[]>([]);
+  protected readonly dispensedBatches = signal<DispensedBatch[]>([]);
+  private movementRequest='';
   protected readonly showSuppliers = signal(false);
   protected readonly suppliers = signal<Page<Supplier>>({ rows: [], count: 0, page: 1 });
   protected readonly supplierPicker = signal<Supplier[]>([]);
@@ -40,6 +54,8 @@ export class Pharmacy {
   protected readonly loading = signal(false);
   protected readonly exporting = signal(false);
   protected readonly stats = signal<Partial<Record<StatKey, number>>>({});
+  protected readonly categories=signal<string[]>([]);
+  protected category='';
   protected readonly activeFilter = signal<StatKey>('total');
   protected readonly cards: { key: StatKey; label: string; tone: string }[] = [
     { key: 'total', label: 'Total medicines', tone: 'Today' },
@@ -103,6 +119,53 @@ export class Pharmacy {
     this.dispenseRequest = crypto.randomUUID();
     this.error.set('');
     this.selectedDispense.set(record);
+    this.eligibleBatches.set([]);
+    this.api.get<StockBatch[]>('/pharmacy/dispense-batches/'+record.id).subscribe({
+      next:batches=>{if(this.selectedDispense()?.id===record.id)this.eligibleBatches.set(batches);},
+      error:()=>this.error.set('Could not load eligible batches. Refresh the dispensing queue.')
+    });
+  }
+  protected async openMovement(medicine?:Medicine,dispense?:DispenseRow){
+    this.error.set('');this.batches.set([]);this.dispensedBatches.set([]);
+    this.movementRequest=crypto.randomUUID();this.movement.set({medicine,dispense});
+    try{
+      if(medicine)this.batches.set(await firstValueFrom(this.api.get<StockBatch[]>('/pharmacy/movement-batches',{medicineId:medicine.id})));
+      if(dispense)this.dispensedBatches.set(await firstValueFrom(this.api.get<DispensedBatch[]>('/pharmacy/dispense-history/'+dispense.id)));
+    }catch{this.error.set('Unable to load original batches.');}
+  }
+  protected async saveMovement(form:HTMLFormElement){
+    if(this.busy()||!form.reportValidity())return;
+    const values=new FormData(form),dispenseId=String(values.get('dispenseId')||'');
+    const original=this.dispensedBatches().find(x=>x.id===dispenseId);
+    const receiptId=original?.stockReceiptId || values.get('receiptId');
+    if(!receiptId)return;
+    this.busy.set(true);this.error.set('');
+    try{
+      const result=await firstValueFrom(this.api.post<{quarantined:boolean}>('/pharmacy/movements',{
+        requestId:this.movementRequest,receiptId,dispenseId:dispenseId||null,
+        kind:dispenseId?'Patient return':values.get('kind'),quantity:Number(values.get('quantity')),reason:values.get('reason')
+      }));
+      this.movement.set(null);
+      this.status.set(result.quarantined?'Patient return recorded in quarantine. Available stock was preserved.':'Stock movement recorded.');
+      await this.load(this.result().page);
+    }catch(e){this.error.set((e as {error?:{error?:string}}).error?.error||'Unable to record the movement.');}
+    finally{this.busy.set(false);}
+  }
+  protected async dispensingSlip(record:DispenseRow){
+    if(this.exporting())return;
+    this.exporting.set(true);this.error.set('');
+    try{
+      const rows=await firstValueFrom(this.api.get<DispensedBatch[]>('/pharmacy/dispense-history/'+record.id));
+      if(!rows.length){this.error.set('No confirmed dispensing to export.');return;}
+      await renderClinicalDocument({brand:this.session(),title:'Medicine dispensing slip',filename:'Dispensing-'+record.prescriptionId.slice(0,8),
+        fields:[['Prescription',record.prescriptionId],['Patient',record.patient],['Prescriber',record.doctorName],['Medicine',record.medicine]],
+        tables:[{columns:['Batch','Dispensed on','Qty','Amount','Quarantined'],widths:[38,49,18,37,31],
+          rows:rows.map(row=>[row.batch,new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium'}).format(new Date(row.at)),
+            String(row.quantity),documentMoney(row.amount),String(row.quarantined)])}],
+        totals:[['Confirmed dispensing amount',documentMoney(rows.reduce((sum,row)=>sum+row.amount,0))]]
+      });
+    }catch{this.error.set('Could not generate the dispensing slip.');}
+    finally{this.exporting.set(false);}
   }
 
   protected async dispense(form: HTMLFormElement) {
@@ -132,11 +195,12 @@ export class Pharmacy {
     const request = ++this.request;
     this.loading.set(true);
     try {
-      const data = await firstValueFrom(this.api.get<Page<Medicine> & { stats: Record<StatKey, number> }>(
-        '/pharmacy/medicines', { page, search: this.search, filter: this.activeFilter() }));
+      const data = await firstValueFrom(this.api.get<Page<Medicine> & { stats: Record<StatKey, number>;categories:string[] }>(
+        '/pharmacy/medicines', { page, search: this.search, filter: this.activeFilter(),category:this.category }));
       if (request === this.request) {
         this.result.set(data);
         this.stats.set(data.stats);
+        this.categories.set(data.categories);
       }
     } catch { if (request === this.request) this.error.set('Could not load medicines.'); }
     finally { if (request === this.request) this.loading.set(false); }
@@ -189,18 +253,22 @@ export class Pharmacy {
   protected async save(form: HTMLFormElement) {
     if (this.busy() || !form.reportValidity()) return;
     const fields = new FormData(form);
-    const newMedicine = this.modal() === 'medicine';
-    const payload = newMedicine
-      ? { name: fields.get('name'), strength: fields.get('strength'), minimumStock: Number(fields.get('minimumStock')) }
+    const catalog = this.modal() === 'medicine';
+    const editing = catalog ? this.medicine() : null;
+    const numberOrNull=(name:string)=>fields.get(name)?Number(fields.get(name)):null;
+    const payload = catalog
+      ? {...Object.fromEntries(fields),minimumStock:Number(fields.get('minimumStock')),active:fields.has('active'),version:editing?.version,
+        defaultPurchasePrice:numberOrNull('defaultPurchasePrice'),defaultSellingPrice:numberOrNull('defaultSellingPrice'),taxRate:numberOrNull('taxRate')}
       : { medicineId: this.medicine()?.id, requestId: this.receiptId, batch: fields.get('batch'),
         supplier: fields.get('supplier'), supplierId: fields.get('supplierId') || null, expiry: fields.get('expiry'), quantity: Number(fields.get('quantity')),
         unitCost: Number(fields.get('unitCost')) };
     this.busy.set(true);
     this.error.set('');
     try {
-      await firstValueFrom(this.api.post(newMedicine ? '/pharmacy/medicines' : '/pharmacy/receipts', payload));
+      await firstValueFrom(editing?this.api.put('/pharmacy/medicines/'+editing.id,payload):
+        this.api.post(catalog?'/pharmacy/medicines':'/pharmacy/receipts',payload));
       this.modal.set(null);
-      this.status.set(newMedicine ? 'Medicine added.' : 'Stock receipt recorded.');
+      this.status.set(editing?'Medicine updated.':catalog?'Medicine added.':'Stock receipt recorded.');
       await this.load(this.result().page);
     } catch (e) {
       this.error.set((e as {error?:{error?:string}}).error?.error ?? 'Could not save this record.');
@@ -213,6 +281,7 @@ export class Pharmacy {
   templateUrl: './communications.html',
 })
 export class Communications {
+  private readonly confirmAction=inject(ConfirmAction);
   private readonly api = inject(ClinicApi);
   readonly appointmentId = input('');
   protected readonly appointments = signal<Appointment[]>([]);
@@ -292,7 +361,7 @@ export class Communications {
   }
 
   protected async confirm(id: string) {
-    if (this.busy() || !window.confirm('Confirm that you sent this message in WhatsApp?')) return;
+    if (this.busy() || !await this.confirmAction.ask('Confirm the WhatsApp message was sent?',{detail:'Confirm only after sending it in WhatsApp.',confirmLabel:'Confirm sent'})) return;
     this.busy.set(true);
     try {
       await firstValueFrom(this.api.post('/communications/history/' + id + '/confirm', {}));
@@ -310,3 +379,4 @@ export class Communications {
     return value.replace(/^./, character => character.toUpperCase());
   }
 }
+

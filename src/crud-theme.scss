@@ -52,3 +52,66 @@ body .shell .crud-search input{width:100%;padding-left:36px}
   align-items: center;
   margin: 12px 0;
 }
+
+.crud-heading{display:flex;align-items:center;gap:.75rem;min-width:0}
+.crud-dialog.premium-dialog{width:min(655px,calc(100vw - 16px));scrollbar-gutter:auto}
+.crud-dialog.premium-dialog>header{background:#061f35;color:white;border-radius:13px 13px 0 0;padding:15px 20px}
+.premium-dialog .crud-heading h2{margin:0;font-size:clamp(1rem,4vw,1.32rem);color:white}
+.premium-dialog .crud-heading p{color:#bdced9;margin:.2rem 0 0;font-size:.82rem}
+.premium-dialog .crud-close{color:white;border:0;background:transparent}
+.premium-icon{display:grid;place-items:center;flex:0 0 2.3rem;height:2.3rem;border-radius:9px;background:#143c52;color:#61e1d5}
+.premium-dialog>footer{border-radius:0 0 13px 13px}
+.settings-success{display:flex;align-items:center;gap:.5rem;padding:.75rem 1rem;border:1px solid #8bd5ac;background:#e9f9ef;color:#145734;border-radius:8px}
+.settings-specialties,.settings-subscription{border-radius:12px;padding:1rem;border:1px solid var(--edge);background:var(--paper)}
+.settings-subscription{margin-top:.9rem;background:var(--tint)}
+.specialty-tags{display:flex;flex-wrap:wrap;gap:.45rem}.specialty-tags span{background:var(--tint);border:1px solid var(--edge);border-radius:30px;padding:.3rem .65rem;text-transform:capitalize}
+.settings-specialties .checkbox{display:flex;align-items:center;gap:.5rem;padding:.6rem .75rem;border:1px solid var(--edge);border-radius:8px}
+.settings-specialties .checkbox input{width:auto;margin:0}.staff-actions{display:flex;gap:.4rem;flex-wrap:nowrap}
+
+
+.analytics-head{align-items:center}.analytics-head p,.clinic-settings-form header p,.page-head p{margin:.3rem 0;color:var(--muted)}
+.analytics-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem;margin:1rem 0}
+.analytics-metrics section{display:grid;align-content:start;gap:.35rem;padding:1rem;border:1px solid var(--edge);border-radius:12px;--metric:#007e89}
+.analytics-metrics section[data-tone=amber]{--metric:#b45b00}.analytics-metrics section[data-tone=blue]{--metric:#2169cf}.analytics-metrics section[data-tone=green]{--metric:#16804a}
+.analytics-metrics strong{font-size:clamp(1.3rem,3vw,2rem);color:var(--metric);overflow-wrap:anywhere}
+.analytics-metrics small{color:var(--muted)}.analytics-icon{display:grid;place-items:center;width:2.2rem;height:2.2rem;border-radius:9px;background:var(--tint);color:var(--brand)}
+.analytics-filters,.clinic-settings-form{display:grid;gap:1rem;margin:1rem 0}
+.analytics-filters fieldset{margin:0;border:0;padding:0;display:flex;flex-wrap:wrap;gap:.45rem}
+.analytics-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.analytics-inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.75rem}
+.analytics-inputs label,.clinic-settings-form label{display:grid;gap:.35rem;min-width:0}
+.analytics-inputs :is(input,select),.clinic-settings-form :is(input,textarea){width:100%;min-width:0}
+.analytics-actions{display:flex;justify-content:flex-end;gap:.55rem;flex-wrap:wrap}
+.analytics-actions button{width:auto;min-height:38px}.analytics-charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:1rem 0}
+.analytics-trend{grid-column:1/-1}.analytics-chart-filter{display:flex;justify-content:flex-end}.analytics-chart-filter label{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.analytics-charts .plot{position:relative;height:260px}.analytics-table table{width:100%;text-align:left}.analytics-table .actions{margin:.75rem 0 0}
+.settings-tabs{display:flex;flex-wrap:wrap;gap:.35rem;padding:.45rem;margin:1rem 0}
+.settings-tabs button,.analytics-filters button.current{display:inline-flex;align-items:center;gap:.45rem;border:1px solid transparent;border-radius:8px;background:var(--paper);color:var(--ink);padding:.55rem .75rem;font:inherit;cursor:pointer}
+.settings-tabs button:hover{background:var(--tint)}
+.settings-tabs button.current,.analytics-filters button.current{background:#008C95;color:white}
+.settings-upload{display:flex;align-items:center;gap:.75rem;padding:.85rem;border:1px dashed var(--edge);border-radius:10px}
+.settings-upload img{width:54px;height:54px;object-fit:contain}.staff-filter{margin:0 0 .75rem}
+.settings-subscription-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:1rem;align-items:start}
+@media(max-width:880px){.analytics-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:630px){.analytics-charts{grid-template-columns:minmax(0,1fr)}.settings-tabs{flex-wrap:nowrap;overflow:auto}.settings-tabs button{flex:none}}
+.clinic-calendar-popup.flatpickr-calendar{width:min(350px,calc(100vw - 16px));background:var(--paper);color:var(--ink);border:1px solid var(--edge)}
+.clinic-calendar-popup :is(.flatpickr-rContainer,.flatpickr-days,.dayContainer,.flatpickr-weekdays){width:100%;min-width:0;max-width:none}
+.clinic-calendar-popup .dayContainer{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding:.2rem .4rem .4rem}
+.clinic-calendar-popup .flatpickr-day{width:100%;max-width:none;margin:0;justify-self:center;border-radius:8px}
+.clinic-calendar-popup .flatpickr-day.today:not(.selected){border-color:#62babd}
+.clinic-calendar-popup .flatpickr-day:not(.selected):hover{background:var(--tint);color:var(--ink)}
+.clinic-calendar-controls{border-top:1px solid var(--edge);padding:.6rem .7rem}
+.clinic-calendar-controls strong{display:block;font-size:.82rem;margin-bottom:.35rem}
+.clinic-calendar-time{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.4rem}
+.clinic-calendar-time label{display:grid;gap:.2rem;color:var(--muted);font-size:.75rem}
+.clinic-calendar-time select{min-width:0;width:100%;padding:.3rem;background:var(--paper);color:var(--ink);border:1px solid var(--edge);border-radius:6px}
+.clinic-calendar-actions{display:flex;gap:.3rem;margin-top:.55rem;flex-wrap:wrap}
+.clinic-calendar-actions button{border:1px solid var(--edge);border-radius:7px;background:var(--paper);color:var(--ink);padding:.35rem .45rem;font-size:.74rem;cursor:pointer}
+.clinic-calendar-actions button.primary{margin-left:auto;background:#008C95;border-color:#008C95;color:white}
+@media(max-height:700px){.clinic-calendar-popup .flatpickr-day{height:32px;line-height:32px}}
+
+.analytics-inputs app-date-range-picker{display:contents}
+.settings-staff-menu{position:fixed;inset:auto;margin:0;width:155px;padding:.35rem;background:var(--paper);color:var(--ink);border:1px solid var(--edge);border-radius:9px;box-shadow:0 12px 24px #061f3533}
+.settings-staff-menu button{display:flex;width:100%;gap:.5rem;text-align:left;padding:.55rem}
+.specialty-tags button{text-transform:capitalize;min-height:38px}
+.specialty-tags button.current{background:var(--tint);border-color:var(--brand);color:var(--brand);font-weight:650}

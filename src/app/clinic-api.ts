@@ -28,6 +28,7 @@ export interface LicenseStatus {
   license?: {
     registered: string;
     plan: string;
+    trialUsed?: boolean;
     start?: string;
     end?: string;
     amount: number;
@@ -159,6 +160,10 @@ export class ClinicApi {
 
   put<T>(path: string, body: unknown) {
     return this.http.put<T>('/api' + path, body).pipe(takeUntil(this.session.ended));
+  }
+
+  delete(path: string) {
+    return this.http.delete('/api' + path).pipe(takeUntil(this.session.ended));
   }
 
   search(search: string, page = 1, sort = 'name', size = 20) {

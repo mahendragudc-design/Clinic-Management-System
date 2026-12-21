@@ -9,12 +9,33 @@ export interface ClinicalDocument {
   fields?: DocumentField[];
   tables?: DocumentTable[];
   totals?: DocumentField[];
+  qr?: { png: string; caption: string };
   signature?: string;
   footer?: string;
 }
 export const documentMoney = (amount: number) => new Intl.NumberFormat('en-IN', {
   style: 'currency', currency: 'INR', minimumFractionDigits: 2, maximumFractionDigits: 2,
 }).format(amount);
+
+let websiteLogo: Promise<string> | undefined;
+
+function defaultDocumentLogo(): Promise<string> {
+  websiteLogo ??= (async () => {
+    const image = new Image();
+    image.src = '/icons/heart-pulse.svg';
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = 160;
+    canvas.height = 160;
+    const context = canvas.getContext('2d')!;
+    context.drawImage(image, 12, 12, 136, 136);
+    context.globalCompositeOperation = 'source-in';
+    context.fillStyle = '#008c95';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/png');
+  })().catch(error => { websiteLogo = undefined; throw error; });
+  return websiteLogo;
+}
 
 export async function renderClinicalDocument(model: ClinicalDocument, mode: DocumentMode = 'download', target?: Window | null) {
   const preview = mode === 'download' ? null : target ?? window.open('about:blank', '_blank');
@@ -30,6 +51,14 @@ export async function renderClinicalDocument(model: ClinicalDocument, mode: Docu
       [400, 700].map(weight => document.fonts.load(weight + ' 16px "' + script.family + '"', script.sample))));
     const { jsPDF } = await import('jspdf');
     const pdf = new jsPDF({ format: 'a4', unit: 'mm', compress: true });
+    let logo = model.brand.logo;
+    try {
+      if (!logo?.startsWith('data:image/png;base64,')) logo = await defaultDocumentLogo();
+      pdf.getImageProperties(logo);
+    } catch {
+      logo = await defaultDocumentLogo();
+    }
+    const documentLogo = logo;
     const teal = '#008080';
     const navy = '#14263b';
     const left = 22, right = 195, bottom = 272;
@@ -86,16 +115,14 @@ export async function renderClinicalDocument(model: ClinicalDocument, mode: Docu
       ink(model.title, left, 23, first ? 20 : 13, true, teal);
       y = first ? 32 : 31;
       font(12, true);
-      for (const line of wrap(model.brand.name, first && model.brand.logo ? 139 : right - left)) {
+      for (const line of wrap(model.brand.name, first ? 139 : right - left)) {
         ink(line, left, y, 12, true);
         y += 5;
       }
-      if (first && model.brand.logo?.startsWith('data:image/png;base64,')) {
-        try {
-          const image = pdf.getImageProperties(model.brand.logo);
-          const ratio = Math.min(23 / image.width, 20 / image.height);
-          pdf.addImage(model.brand.logo, 'PNG', right - image.width * ratio, 28, image.width * ratio, image.height * ratio);
-        } catch { /* A broken logo must not prevent printing the document. */ }
+      if (first) {
+        const image = pdf.getImageProperties(documentLogo);
+        const ratio = Math.min(23 / image.width, 20 / image.height);
+        pdf.addImage(documentLogo, 'PNG', right - image.width * ratio, 28, image.width * ratio, image.height * ratio);
       }
       if (first) {
         for (const value of [model.brand.address, model.brand.contactMobile, model.brand.contactEmail]) {
@@ -103,7 +130,7 @@ export async function renderClinicalDocument(model: ClinicalDocument, mode: Docu
           font(9, false);
           for (const line of wrap(value, 140)) { ink(line, left, y, 9); y += 4.5; }
         }
-        if (model.brand.logo) y = Math.max(y, 50);
+        y = Math.max(y, 50);
       }
       pdf.setDrawColor(teal).setLineWidth(.25).line(left, y, right, y);
       y += 7;
@@ -170,6 +197,14 @@ export async function renderClinicalDocument(model: ClinicalDocument, mode: Docu
 
     page(true);
     fields(model.fields ?? []);
+    if (model.qr) {
+      if (y + 68 > bottom) page();
+      const size = 52;
+      pdf.addImage(model.qr.png, 'PNG', left, y, size, size);
+      y += size + 5;
+      ink(model.qr.caption, left, y, 9);
+      y += 7;
+    }
     for (const data of model.tables ?? []) if (data.rows.length) table(data);
     fields(model.totals ?? [], true);
     if (model.signature || model.footer) {
@@ -201,3 +236,5 @@ export async function renderClinicalDocument(model: ClinicalDocument, mode: Docu
     throw error;
   }
 }
+
+

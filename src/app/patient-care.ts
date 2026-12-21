@@ -1,7 +1,8 @@
+import { patientProfileText } from './patient-profile-language';
 import {CrudModal} from './crud-modal';
 import { documentMoney, renderClinicalDocument, type DocumentBrand, type DocumentMode } from './clinical-pdf';
 import { ReportDirectory } from './report-directory';
-import { PatientHeading, ClinicDataTable, ClinicIcon } from './clinic-ui';
+import { PatientHeading, ClinicDataTable, ClinicIcon, DisplayPreferences } from './clinic-ui';
 import { ConfirmAction } from './clinic-confirm';
 import { ClinicCalendar } from './clinic-calendar';
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
@@ -20,6 +21,7 @@ interface Visit {
   medicalHistory?: string;
   doctorNotes?: string;
   bloodPressure?: string;
+  heightCm?: number;
   temperature?: string;
   weight?: string;
   pulse?: string;
@@ -76,12 +78,16 @@ function blankVisit(): Visit {
   styleUrl: './patient-care.scss',
 })
 export class PatientCare {
+  private readonly display = inject(DisplayPreferences);
+  protected profileText(value:string){return patientProfileText(this.display.locale(),value);}
   private readonly confirmAction = inject(ConfirmAction);
   private readonly api = inject(ClinicApi);
   readonly patient = input.required<Patient>();
   readonly mode = input.required<CareMode>();
   readonly clinicName = input.required<string>();
   readonly brand = input<DocumentBrand>();
+  readonly openNew = input(0);
+  readonly allergyAlerts = input<{name:string;reaction?:string;severity:string;verified:boolean}[]>([]);
   protected readonly slots=signal<{id:string;startsAt:string;type:string}[]>([]);
   protected readonly revisionLines=signal<{at:string;actor:string;action:string;previousRecord?:string}[]>([]);
   protected readonly revisionId=signal('');
@@ -116,7 +122,7 @@ export class PatientCare {
   protected editMedicine(i:number,form:HTMLFormElement){const item=this.medicines()[i];for(const [key,val] of Object.entries(item)){const field=form.elements.namedItem(key) as HTMLInputElement|null;if(field){if(field.type==='checkbox')field.checked=!!val;else field.value=String(val??'');}}const stock = form.elements.namedItem('stockMedicineId') as HTMLInputElement;stock.value=item.stockMedicineId??'';this.editLine=i;}
   protected async closeComposer(){if(this.medicines().length&&!await this.confirmAction.ask('Discard this prescription draft?'))return;this.medicines.set([]);this.editLine=-1;this.composing.set(false);}
   protected readonly medicines = signal<Medicine[]>([]);
-  protected readonly stockOptions = signal<{id:string;name:string;strength:string;available:number;minimumStock:number}[]>([]);
+  protected readonly stockOptions = signal<{id:string;name:string;strength:string;available:number;minimumStock:number;defaultSellingPrice?:number}[]>([]);
   private stockRequest = 0;
 
   protected async searchStock(value: string) {
@@ -133,6 +139,7 @@ export class PatientCare {
     const item = this.stockOptions().find(option => option.id === value);
     const input = (name: string) => form.elements.namedItem(name) as HTMLInputElement;
     input('stockMedicineId').value = item?.id ?? '';
+    if(item?.defaultSellingPrice!=null)input('unitPrice').value=String(item.defaultSellingPrice);
     if (!item) return;
     input('medicine').value = item.name;
     input('strength').value = item.strength;
@@ -173,6 +180,7 @@ export class PatientCare {
         });
         onCleanup(() => settingsRequest.unsubscribe());
       }
+      if (mode === 'Visits' && this.openNew()) this.startVisit();
       onCleanup(() => pending.unsubscribe());
     });
   }
@@ -187,7 +195,7 @@ export class PatientCare {
     if(Object.keys(errors).length||!form.reportValidity())return;
     const payload = {
       ...fields, appointmentId:fields['appointmentId']||null, fee:Number(fields['fee']||0),
-      followUp: fields['followUp'] || null,
+      followUp: fields['followUp'] || null, heightCm: fields['heightCm'] ? Number(fields['heightCm']) : null,
       version: record.version,
       completed,
     };
@@ -208,6 +216,7 @@ export class PatientCare {
       },
     );
   }
+
 
   protected startVisit(){this.edit.set(blankVisit());this.visitErrors.set({});this.completeAttempt.set(false);this.visitComposer.set(true);}
   protected closeVisitComposer(){this.visitComposer.set(false);this.edit.set(blankVisit());this.visitErrors.set({});this.completeAttempt.set(false);}
@@ -422,3 +431,8 @@ export class PatientCare {
     });
   }
 }
+
+
+
+
+

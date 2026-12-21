@@ -2,17 +2,24 @@
 @if(session().clinicRole==="Clinic Admin"){<button class="solid" type="button" (click)="open('medicine')">+ New medicine</button>}</header>
 @if(status()){<p class="status-message" role="status">{{status()}}</p>}
 @if(error() && !modal()){<p class="field-error" role="alert">{{error()}}</p>}
-<div class="view-switch"><button type="button" [attr.aria-pressed]="!showDispensing()" (click)="showDispensing.set(false);showSuppliers.set(false)">Stock directory</button><button type="button" [attr.aria-pressed]="showDispensing()" (click)="loadDispensing()">Dispense Medicines</button>@if(session().clinicRole==='Clinic Admin'){<button type="button" [attr.aria-pressed]="showSuppliers()" (click)="findSuppliers()">Suppliers</button>}</div>
-@if(showDispensing()){
+<div class="view-switch"><button type="button" [attr.aria-pressed]="!showDispensing()&&!showSuppliers()&&!analytics()&&!purchases()" (click)="purchases.set(false);analytics.set(false);showDispensing.set(false);showSuppliers.set(false);load()">Stock directory</button><button type="button" [attr.aria-pressed]="showDispensing()&&!analytics()&&!purchases()" (click)="purchases.set(false);analytics.set(false);loadDispensing()">Dispense Medicines</button>@if(session().clinicRole==='Clinic Admin'){<button type="button" [attr.aria-pressed]="showSuppliers()&&!analytics()&&!purchases()" (click)="purchases.set(false);analytics.set(false);findSuppliers()">Suppliers</button><button type="button" [attr.aria-pressed]="analytics()" (click)="purchases.set(false);analytics.set(true)">Analytics &amp; movements</button><button type="button" [attr.aria-pressed]="purchases()" (click)="analytics.set(false);purchases.set(true)">Purchases</button>}</div>
+@if(purchases()){<clinic-pharmacy-purchases [session]="session()"/>} @else if(analytics()){
+<clinic-pharmacy-analytics [session]="session()"/>
+}@else if(showDispensing()){
 <section class="card crud-list"><header><h2>Prescription dispensing</h2></header>
 <div class="crud-scroll"><table><thead><tr><th>Prescription</th><th>Patient</th><th>Medicine</th><th>Prescribed</th><th>Dispensed</th><th>Remaining</th><th>Actions</th></tr></thead>
 <tbody>@for(record of queue().rows;track record.id){<tr><td>RX-{{record.prescriptionId.slice(0,8)}}</td><td>{{record.patient}}</td><td>{{record.medicine}}</td><td>{{record.quantity}}</td><td>{{record.dispensed}}</td><td>{{record.quantity-record.dispensed}}</td>
-<td>@if(record.dispensed<record.quantity){<button class="outline" type="button" (click)="openDispense(record)">Dispense</button>}@else{Completed}</td></tr>}@empty{<tr><td colspan="7">No stock-linked prescriptions.</td></tr>}</tbody></table></div>
+<td>@if(record.dispensed<record.quantity){<button class="outline" type="button" (click)="openDispense(record)">Dispense</button>}@else{Completed}
+@if(record.dispensed>0){ <button class="outline" type="button" [disabled]="exporting()" (click)="dispensingSlip(record)">Download dispensing slip</button>
+@if(session().clinicRole==='Clinic Admin'){ <button class="outline" type="button" (click)="openMovement(undefined,record)">Record return</button>}}</td></tr>}@empty{<tr><td colspan="7">No stock-linked prescriptions.</td></tr>}</tbody></table></div>
 <footer class="crud-pager"><span>{{queue().count}} records · Page {{queue().page}}</span><button class="outline" [disabled]="queue().page<=1" (click)="loadDispensing(queue().page-1)">Previous</button><button class="outline" [disabled]="queue().page*10>=queue().count" (click)="loadDispensing(queue().page+1)">Next</button></footer>
 </section>
 @if(selectedDispense();as record){<clinic-crud-modal title="Confirm medicine dispensing" formId="dispense-form" submitLabel="Confirm dispensing" [busy]="busy()" (closed)="selectedDispense.set(null)">
 <form id="dispense-form" #dispensing class="crud-form" (submit)="$event.preventDefault();dispense(dispensing)">
 <p>{{record.medicine}} · {{record.patient}} · {{record.quantity-record.dispensed}} remaining</p>
+<div class="crud-scroll"><table aria-label="Eligible batches in expiry order"><thead><tr><th>Batch</th><th>Expiry</th><th>Available</th></tr></thead><tbody>
+@for(batch of eligibleBatches();track batch.id){<tr><td>{{batch.batch}}</td><td>{{batch.expiry}}</td><td>{{batch.available}}</td></tr>}@empty{<tr><td colspan="3">No eligible batches loaded.</td></tr>}
+</tbody></table></div>
 <label>Quantity *<input name="quantity" type="number" required min="1" step="1" [max]="record.quantity-record.dispensed"></label>
 </form>@if(error()){<p class="field-error" role="alert">{{error()}}</p>}</clinic-crud-modal>}
 }@else if(showSuppliers()){
@@ -28,7 +35,7 @@
 <form id="supplier-form" #supplierForm class="crud-form" (submit)="$event.preventDefault();saveSupplier(supplierForm)">
 <label>Supplier name *<input name="name" required maxlength="140" [value]="current==='new'?'':current.name"></label>
 <label>Contact person<input name="contact" maxlength="140" [value]="current==='new'?'':current.contact??''"></label>
-<label>Mobile<input name="mobile" type="tel" maxlength="32" [value]="current==='new'?'':current.mobile??''"></label>
+<label>Mobile<input name="mobile" type="tel" pattern="[+]?[0-9](?: ?[0-9]){6,15}" maxlength="32" [value]="current==='new'?'':current.mobile??''"></label>
 <label>Email<input name="email" type="email" maxlength="254" [value]="current==='new'?'':current.email??''"></label>
 <label>Address<input name="address" maxlength="500" [value]="current==='new'?'':current.address??''"></label>
 <label>Tax number<input name="taxNumber" maxlength="20" [value]="current==='new'?'':current.taxNumber??''"></label>
@@ -46,15 +53,34 @@
 </div>
 <section class="card crud-list">
 <header><h2>Medicine Stock Directory</h2>@if(session().clinicRole==="Clinic Admin"){<button type="button" class="outline" [disabled]="exporting()" (click)="downloadStock()">{{exporting()?'Generating PDF…':'Download stock PDF'}}</button>}</header>
-<div class="crud-toolbar"><label class="crud-search"><input type="search" maxlength="100" aria-label="Search medicines" placeholder="Search medicine or strength" (input)="filter($any($event.target).value)"></label></div>
+<div class="crud-toolbar"><label class="crud-search"><input type="search" maxlength="100" aria-label="Search medicines" placeholder="Search medicine, code, brand or generic name" (input)="filter($any($event.target).value)"></label>
+<select aria-label="Filter medicine category" (change)="category=$any($event.target).value;load()"><option value="">All categories</option>@for(group of categories();track group){<option [value]="group">{{group}}</option>}</select></div>
 <div class="crud-scroll" [attr.aria-busy]="loading()"><table><thead><tr><th>Medicine</th><th>Strength</th><th>Available stock</th><th>Status</th><th>Actions</th></tr></thead>
-<tbody>@for(m of result().rows;track m.id){<tr><td>{{m.name}}</td><td>{{m.strength || '—'}}</td><td>{{m.available}}</td><td><span class="pill">{{m.available===0?'Out of stock':m.available<=m.minimumStock?'Low stock':'Available'}}</span></td>
-<td>@if(session().clinicRole==="Clinic Admin"){<button type="button" class="outline" (click)="open('receipt',m)">Receive stock</button> <button type="button" class="outline" (click)="open('history',m)">History</button>}</td></tr>}
+<tbody>@for(m of result().rows;track m.id){<tr><td>{{m.name}} @if(m.code){<small class="patient-meta">{{m.code}}</small>}</td><td>{{m.strength || '—'}}</td><td>{{m.available}}</td><td><span class="pill">{{!m.active?'Inactive':m.available===0?'Out of stock':m.available<=m.minimumStock?'Low stock':'Available'}}</span></td>
+<td>@if(session().clinicRole==="Clinic Admin"){@if(m.active){<button type="button" class="outline" (click)="open('receipt',m)">Receive stock</button>} <button type="button" class="outline" (click)="open('medicine',m)">Edit medicine</button> <button type="button" class="outline" (click)="open('history',m)">History</button> <button type="button" class="outline" (click)="openMovement(m)">Adjust / return to supplier</button>}</td></tr>}
 @empty{<tr><td colspan="5">{{loading()?'Loading medicines…':'No matching medicines.'}}</td></tr>}</tbody></table></div>
 <footer class="crud-pager"><span>{{result().count}} matching medicines · Page {{result().page}}</span><button class="outline" [disabled]="result().page<=1 || loading()" (click)="load(result().page-1)">Previous</button><button class="outline" [disabled]="result().page*10>=result().count || loading()" (click)="load(result().page+1)">Next</button></footer>
 </section>
 }
-@if(modal();as mode){<clinic-crud-modal [title]="mode==='medicine'?'Add medicine':mode==='receipt'?'Receive stock · '+medicine()?.name:'Stock receipts · '+medicine()?.name" [formId]="mode==='history'?'':'pharmacy-form'" [submitLabel]="mode==='receipt'?'Confirm stock receipt':'Save medicine'" [busy]="busy()" (closed)="modal.set(null);error.set('')">
+@if(movement();as selected){
+  <clinic-crud-modal [title]="selected.dispense?'Quarantine Patient Return':'Record Stock Movement'" [premium]="true" formId="stock-movement-form" submitLabel="Record movement" [busy]="busy()" (closed)="movement.set(null);error.set('')">
+    <form id="stock-movement-form" #movementForm class="crud-form" (submit)="$event.preventDefault();saveMovement(movementForm)">
+      @if(selected.dispense){
+        <label>Original dispensing batch *<select name="dispenseId" required><option value="">Select batch</option>
+        @for(batch of dispensedBatches();track batch.id){<option [value]="batch.id" [disabled]="batch.quantity<=batch.quarantined">{{batch.batch}} · {{batch.quantity-batch.quarantined}} returnable</option>}</select></label>
+        <p>Returned units stay in quarantine. This action records the physical return.</p>
+      }@else{
+        <label>Batch *<select name="receiptId" required><option value="">Select batch</option>
+        @for(batch of batches();track batch.id){<option [value]="batch.id">{{batch.batch}} · {{batch.available}} on hand</option>}</select></label>
+        <label>Movement *<select name="kind" required><option>Supplier return</option><option>Damaged</option><option>Expired</option><option>Missing</option><option>Count increase</option><option>Count decrease</option></select></label>
+      }
+      <label>Quantity *<input name="quantity" type="number" min="1" max="1000000" step="1" required></label>
+      <label>Reason *<textarea name="reason" maxlength="500" required></textarea></label>
+      @if(error()){<p role="alert" class="field-error">{{error()}}</p>}
+    </form>
+  </clinic-crud-modal>
+}
+@if(modal();as mode){<clinic-crud-modal [title]="mode==='medicine'?(medicine()?'Edit medicine':'Add medicine'):mode==='receipt'?'Receive stock · '+medicine()?.name:'Stock receipts · '+medicine()?.name" [premium]="true" [formId]="mode==='history'?'':'pharmacy-form'" [submitLabel]="mode==='receipt'?'Confirm stock receipt':'Save medicine'" [busy]="busy()" (closed)="modal.set(null);error.set('')">
 @if(error()){<p class="field-error" role="alert">{{error()}}</p>}
 @if(mode==='history'){
 <div class="crud-scroll"><table><thead><tr><th>Batch</th><th>Supplier</th><th>Expiry</th><th>Quantity</th><th>Unit cost</th></tr></thead><tbody>
@@ -64,12 +90,28 @@
 }@else{
 <form id="pharmacy-form" #form class="crud-form" (submit)="$event.preventDefault();save(form)">
 @if(mode==='medicine'){
-<label>Medicine name *<input name="name" required maxlength="140"></label><label>Strength<input name="strength" maxlength="80"></label><label>Minimum stock *<input name="minimumStock" type="number" min="0" max="1000000" step="1" value="0" required></label>
+<label>Medicine name *<input name="name" required maxlength="140" [value]="medicine()?.name||''"></label>
+<label>Medicine code<input name="code" maxlength="40" placeholder="Generated when blank" [value]="medicine()?.code||''"></label>
+<label>Generic name<input name="genericName" maxlength="140" [value]="medicine()?.genericName||''"></label>
+<label>Brand<input name="brand" maxlength="140" [value]="medicine()?.brand||''"></label>
+<label>Category<input name="category" maxlength="80" [value]="medicine()?.category||''"></label>
+<label>Manufacturer<input name="manufacturer" maxlength="140" [value]="medicine()?.manufacturer||''"></label>
+<label>Strength<input name="strength" maxlength="80" [value]="medicine()?.strength||''"></label>
+<label>Dosage form<select name="dosageForm"><option value="">Select form</option>@for(form of ['Tablet','Capsule','Syrup','Injection','Cream','Drops','Other'];track form){<option [selected]="medicine()?.dosageForm===form">{{form}}</option>}</select></label>
+<label>Unit of measurement<input name="unit" maxlength="24" [value]="medicine()?.unit||''"></label>
+<label>Minimum stock *<input name="minimumStock" type="number" min="0" max="1000000" step="1" [value]="medicine()?.minimumStock??0" required></label>
+<label>Default purchase price (₹)<input name="defaultPurchasePrice" type="number" min="0" max="1000000" step="0.01" [value]="medicine()?.defaultPurchasePrice??''"></label>
+<label>Default selling price (₹)<input name="defaultSellingPrice" type="number" min="0" max="1000000" step="0.01" [value]="medicine()?.defaultSellingPrice??''"></label>
+<label>Catalog tax rate (%)<input name="taxRate" type="number" min="0" max="100" step="0.01" [value]="medicine()?.taxRate??''"></label>
+<label><span><input name="active" type="checkbox" [checked]="medicine()?.active??true"> Active medicine</span></label>
 }@else{
 <label>Find active supplier<input type="search" (change)="searchSupplierPicker($any($event.target).value)"></label>
 <label>Supplier from directory<select name="supplierId"><option value="">Use a manual supplier name</option>@for(s of supplierPicker();track s.id){<option [value]="s.id">{{s.name}}</option>}</select></label>
 <label>Manual supplier name<input name="supplier" maxlength="140"></label><label>Batch *<input name="batch" required maxlength="64"></label><label>Expiry *<input name="expiry" type="date" required></label>
-<label>Quantity *<input name="quantity" type="number" min="1" max="1000000" step="1" required></label><label>Unit cost (₹) *<input name="unitCost" type="number" min="0" max="1000000" step="0.01" required></label>
+<label>Quantity *<input name="quantity" type="number" min="1" max="1000000" step="1" required></label><label>Unit cost (₹) *<input name="unitCost" type="number" min="0" max="1000000" step="0.01" [value]="medicine()?.defaultPurchasePrice??''" required></label>
 }
 </form>}
 </clinic-crud-modal>}
+
+
+

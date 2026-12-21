@@ -3,7 +3,7 @@
 } @else if (!session()) {
   <main class="auth-screen login-layout">
     <form
-      #authForm
+      #authForm novalidate data-manual-validation
       class="card entry-form"
       (submit)="$event.preventDefault(); authenticate(authForm)"
     >
@@ -43,7 +43,7 @@
       <p class="feedback" role="status">{{ message() }}</p>
       <div class="actions">
         <button class="solid" type="submit" [disabled]="busy()">
-          {{ authMode() === 'setup' ? 'Create clinic' : 'Sign in' }}
+          @if(busy()){<span class="clinic-button-spinner" aria-hidden="true"></span> {{ authMode() === 'setup' ? 'Creating clinic…' : 'Signing in…' }} }@else{ {{ authMode() === 'setup' ? 'Create clinic' : 'Sign in' }} }
         </button>
         <button
           class="link"
@@ -67,10 +67,10 @@
   </main>
 } @else {
   @if(subscriptionOpen() || subscriptionReminder()) {
-    <dialog open aria-label="My Subscription" class="subscription-dialog">
+    <clinic-crud-modal title="My Subscription" subtitle="Manage your clinic subscription" [premium]="true"
+      [closeLabel]="subscriptionReminder()?'Remind Me Tomorrow':'Close'" (closed)="subscriptionOpen.set(false); subscriptionReminder.set(false)">
       <clinic-subscription-status [details]="session()!.subscription" [name]="session()!.name" [showHistory]="subscriptionOpen()" />
-      <div class="actions"><button (click)="subscriptionOpen.set(false); subscriptionReminder.set(false)">{{subscriptionReminder() ? 'Remind Me Tomorrow' : 'Close'}}</button></div>
-    </dialog>
+    </clinic-crud-modal>
   }
   <div
     class="shell"
@@ -82,7 +82,15 @@
       <nav>@for(group of groups();track group.title){
         <details open class="nav-group"><summary>{{group.title}}<clinic-icon name="chevron-down"/></summary>
         @for(item of group.items;track item.code){
-          <button type="button" [class.selected]="page()===item.name" [attr.aria-current]="page()===item.name?'page':null" (click)="chooseAnother();navigate(item.name)"><clinic-icon [name]="item.name"/>{{navLabel(item.name)}}</button>
+          @if(item.name==='Patients'){
+            <details class="patient-nav" [open]="page()==='Patients'||page()==='Patient 360°'">
+              <summary><clinic-icon name="Patients"/>{{navLabel('Patients')}} <clinic-icon name="chevron-down"/></summary>
+              @for(item of ['Patients','Patient 360°'];track item){
+                <button type="button" [class.selected]="page()===item" [attr.aria-current]="page()===item?'page':null" (click)="chooseAnother();navigate(item)">{{item==='Patients'?'Patient Directory':item}}</button>
+              }
+            </details>
+          }@else{
+          <button type="button" [class.selected]="page()===item.name" [attr.aria-current]="page()===item.name?'page':null" (click)="chooseAnother();navigate(item.name)"><clinic-icon [name]="item.name"/>{{navLabel(item.name)}}</button>}
         }</details>
       }
       @if(session()?.clinicRole === 'Clinic Admin'){
@@ -114,7 +122,7 @@
           @if (query().trim().length >= 2 && results().length) {
             <div class="results">
               @for (patient of results(); track patient.id) {
-                <button type="button" (click)="openPatient(patient)">
+                <button type="button" (click)="openPatientProfile(patient)">
                   {{ patient.firstName }} {{ patient.lastName }} · {{ patient.number }}
                 </button>
               }
@@ -129,16 +137,16 @@
           @if(popover()){<div class="head-popup">
           @switch(popover()){
             @case('user'){<b>{{session()?.displayName}}</b><small>{{session()?.clinicRole}}</small><button (click)="logout()"><clinic-icon name="log-out"/> Sign out</button>}
-            @case('language'){<b>Navigation language</b>@for(lang of [['en-IN','English'],['hi-IN','हिन्दी']];track lang[0]){<button (click)="ui.locale.set(lang[0]);popover.set('')">{{lang[1]}} @if(ui.locale()===lang[0]){✓}</button>}}
+            @case('language'){<b>Navigation language</b>@for(lang of [['en-IN','English'],['hi-IN','हिन्दी'],['gu-IN','ગુજરાતી']];track lang[0]){<button (click)="ui.locale.set(lang[0]);popover.set('')">{{lang[1]}} @if(ui.locale()===lang[0]){✓}</button>}}
             @case('alerts'){<b>Today's appointment reminders</b>@for(a of alerts();track a.id){<button (click)="navigate('Appointments')">{{a.patient}} · {{formatTime(a.startsAt)}}</button>}@empty{<p>No active appointment reminders.</p>}}
           }</div>}
         </div>
       </header>
       <main>
         @if (message()) {
-          <p class="card status-message" role="status">{{ message() }}</p>
+          <p class="card status-message" [class.settings-success]="message()==='Document settings saved.'" role="status">{{ message() }}</p>
         }
-        @if(directoryPage();as dir){@for(key of [dir];track key+(bookingPatient()?.id||'')){<clinic-record-directory [session]="session()!" [section]="dir" [prefill]="bookingPatient()" (move)="directoryMove($event)" (communication)="openCommunication($event)" (notice)="message.set($event)"/>}}
+        @if(directoryPage();as dir){@for(key of [dir];track page()+key+(bookingPatient()?.id||'')+patientIdToken()){<clinic-record-directory [session]="session()!" [section]="dir" [profileDirectory]="page()==='Patient 360°'" [prefill]="bookingPatient()" [scanToken]="patientIdToken()" (move)="directoryMove($event)" (communication)="openCommunication($event)" (notice)="toasts.show($event)"/>}}
         @else if (careMode(); as mode) {
           <div class="page-head">
             <h1>{{ mode }}</h1>
@@ -210,90 +218,71 @@
             @case ('Communications') { <clinic-communications [appointmentId]="communicationAppointment()" /> }
             @case ('Pharmacy & Inventory') { <clinic-pharmacy [session]="session()!" /> }
             @case ('Reports') {
-              <div class="page-head"><h1>Reports</h1></div>
-              @if (collectionReport(); as report) {
-                <section class="card panel">
-                  <h2>Collections by Payment Method</h2>
-                  <div class="actions">
-                    <button class="outline" type="button" (click)="collectionDocument('view')">View collection PDF</button>
-                    <button class="outline" type="button" (click)="collectionDocument('print')">Print collection report</button>
-                    <button class="outline" type="button" (click)="collectionDocument('download')">Download collection PDF</button>
-                  </div>
-                  <form
-                    #dates
-                    class="entry-form secondary"
-                    (submit)="$event.preventDefault(); loadCollections(dates)"
-                  >
-                    <label>From<input name="from" type="date" [value]="report.from" /></label>
-                    <label>Through<input name="to" type="date" [value]="report.to" /></label>
-                    <button type="submit" class="outline">Apply dates</button>
-                  </form>
-                  <clinic-data-table label="Collection report"><table class="secondary">
-                    <thead>
-                      <tr>
-                        <th>Payment method</th>
-                        <th>Payments</th>
-                        <th>Amount</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      @for (method of report.methods; track method.method) {
-                        <tr>
-                          <td>{{ method.method }}</td>
-                          <td>{{ method.count }}</td>
-                          <td>₹{{ method.amount }}</td>
-                        </tr>
-                      } @empty {
-                        <tr>
-                          <td colspan="3">No collections in this period.</td>
-                        </tr>
-                      }
-                    </tbody>
-                  </table></clinic-data-table>
-                  <p>Collected in this period · ₹{{ report.collected }}</p>
-                  <p>Outstanding across all bills · ₹{{ report.pending }}</p>
-                </section>
-              }
+              <clinic-collection-reports [clinic]="session()!"/>
             }
             @case ('Settings') {
-              <div class="page-head"><h1>Clinic Settings</h1></div>
-<form #brand class="card panel crud-form" (submit)="$event.preventDefault();saveBrand(brand)"><h2>Document details</h2><label>Clinic address<input name="address" maxlength="500" [value]="session()?.address||''"></label><label>Mobile<input name="contactMobile" maxlength="32" [value]="session()?.contactMobile||''"></label><label>Email<input type="email" name="contactEmail" [value]="session()?.contactEmail||''"></label><label>Clinic logo (PNG)<input type="file" name="logo" accept="image/png"></label><label>Update doctor registration<select name="doctorId"><option value="">Select doctor</option>@for(u of clinicStaff();track u.id){@if(u.clinicRole==='Doctor'){<option [value]="u.id">{{u.displayName}}</option>}}</select></label><label>Registration number<input name="registrationNumber" maxlength="100"></label><button class="solid" [disabled]="busy()">Save document details</button></form>
-              <clinic-upi />
-              <section class="card panel entry-form">
+                            <div class="page-head"><div><h1>Clinic Settings</h1><p>Manage clinic information, preferences and users.</p></div></div>
+              <nav class="card settings-tabs" aria-label="Clinic Settings sections">
+                @for(tab of settingsTabs;track tab.label){<button type="button" [class.current]="settingsTab()===tab.label" [attr.aria-pressed]="settingsTab()===tab.label" (click)="setSettingsTab(tab.label)"><clinic-icon [name]="tab.icon"/> {{tab.label}}</button>}
+              </nav>
+              @if(settingsTab()==='Clinic Profile'){
+              <form #brand class="card panel clinic-settings-form" (submit)="$event.preventDefault();saveBrand(brand)">
+                <header><h2>Clinic Information</h2><p>Update your clinic contact details and branding.</p></header>
+                <div class="settings-upload">
+                  @if(logoPreview() || session()?.logo){<img [src]="logoPreview() || session()?.logo" alt="Clinic logo">}
+                  @else{<span class="analytics-icon"><clinic-icon name="hospital"/></span>}
+                  <label>Clinic logo (PNG, up to 250 KB)<input type="file" name="logo" accept="image/png" (change)="previewClinicLogo($event)"></label>
+                </div>
+                <label>Clinic name *<input name="name" required maxlength="150" [value]="session()?.name || ''"></label>
+                <div class="analytics-inputs">
+                  <label>Mobile number<input name="contactMobile" type="tel" pattern="[+]?[0-9](?: ?[0-9]){6,15}" maxlength="32" [value]="session()?.contactMobile || ''"></label>
+                  <label>Email address<input name="contactEmail" type="email" maxlength="254" [value]="session()?.contactEmail || ''"></label>
+                </div>
+                <label>Clinic address<textarea name="address" rows="3" maxlength="500" [value]="session()?.address || ''"></textarea></label>
+                <div class="actions analytics-actions"><button class="outline" type="button" (click)="brand.reset();logoPreview.set('')">Cancel</button><button class="solid" [disabled]="busy()">Save Changes</button></div>
+              </form>
+              } @else if(settingsTab()==='Document Settings'){
+              <form #documentSettings class="card panel clinic-settings-form" (submit)="$event.preventDefault();saveBrand(documentSettings)">
+                <header><h2>Document Settings</h2><p>Prescriptions and invoices use your clinic profile for branding. Manage the doctor registration number shown on clinical documents.</p></header>
+                <div class="analytics-inputs">
+                  <label>Doctor *<select name="doctorId" required [(ngModel)]="documentDoctor"><option value="">Select doctor</option>@for(u of clinicStaff();track u.id){@if(u.clinicRole==='Doctor'){<option [value]="u.id">{{u.displayName}}</option>}}</select></label>
+                  <label>Medical registration number<input name="registrationNumber" maxlength="100" [value]="registrationNumber()"></label>
+                </div>
+                <div class="actions analytics-actions"><button class="solid" [disabled]="busy()">Save Changes</button></div>
+              </form>
+              } @else if(settingsTab()==='UPI & Payment Settings'){
+                <clinic-upi settingsSection="merchant"/>
+              } @else if(settingsTab()==='My Subscription'){
+                <div class="settings-subscription-grid"><clinic-subscription-status [details]="session()!.subscription" [name]="session()!.name" [showHistory]="true"/><clinic-upi settingsSection="subscription"/></div>
+              } @else if(settingsTab()==='Specializations & Modules'){
+              <section class="card panel entry-form settings-specialties">
                 <h2>Specializations and modules</h2>
-                <p>{{ session()?.specialties?.join(', ') }}</p>
-                @if (session()?.specialties?.includes('gynecology')) {
-                  <label class="checkbox"
-                    ><input
-                      type="checkbox"
-                      [checked]="session()?.pregnancyEnabled"
-                      (change)="changeModules('pregnancy', $any($event.target).checked)"
-                    />
-                    Enable pregnancy tracking</label
-                  >
-                }
-                @if (session()?.specialties?.includes('dental')) {
-                  <label class="checkbox"
-                    ><input
-                      type="checkbox"
-                      [checked]="session()?.dentalEnabled"
-                      (change)="changeModules('dental', $any($event.target).checked)"
-                    />
-                    Enable dental chart</label
-                  >
-                }
-              </section><section class="card crud-list"><header><h2>Clinic users</h2><button class="solid" (click)="staffDialog.set(true)">+ Add user</button></header>
-              <div class="crud-scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Mobile number</th><th>Role</th></tr></thead><tbody>@for(u of clinicStaff();track u.id){<tr><td>{{u.displayName}}</td><td>{{u.email}}</td><td>{{u.phoneNumber || '—'}}</td><td>{{u.clinicRole}}</td></tr>}</tbody></table></div>
-              @if(staffDialog()){<clinic-crud-modal title="Create clinic user" formId="staff-form" submitLabel="Create user" [busy]="busy()" (closed)="staffDialog.set(false)"><form id="staff-form" #staff
+                <div class="specialty-tags">
+  @for(specialty of specialties;track specialty){<button type="button" class="outline" [class.current]="moduleSpecialties().includes(specialty)" [attr.aria-pressed]="moduleSpecialties().includes(specialty)" (click)="toggleModuleSpecialty(specialty)">{{specialty}}</button>}
+</div>
+@if(moduleSpecialties().includes('gynecology')){<label class="checkbox"><input type="checkbox" [checked]="modulePregnancy()" (change)="modulePregnancy.set($any($event.target).checked)">Enable pregnancy tracking</label>}
+@if(moduleSpecialties().includes('dental')){<label class="checkbox"><input type="checkbox" [checked]="moduleDental()" (change)="moduleDental.set($any($event.target).checked)">Enable dental chart</label>}
+<div class="actions analytics-actions"><button type="button" class="solid" [disabled]="busy() || !moduleSpecialties().length" (click)="saveModuleSettings()">Save Changes</button></div>
+</section>} @else {<section class="card crud-list"><header><h2>Clinic users</h2><button class="solid" (click)="openStaff()">+ Add user</button></header>
+              <div class="analytics-inputs staff-filter"><label>Search staff<input type="search" placeholder="Name, email or mobile" [ngModel]="staffSearch()" (ngModelChange)="staffSearch.set($event)"></label><label>Role<select [ngModel]="staffRole()" (ngModelChange)="staffRole.set($event)"><option value="">All roles</option>@for(role of staffRoles();track role){<option>{{role}}</option>}</select></label></div>
+              @if(staffNotice()){<p class="settings-success" role="status"><clinic-icon name="circle-check"/> {{staffNotice()}}</p>}
+              <div class="crud-scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Mobile number</th><th>Role</th><th>Actions</th></tr></thead><tbody>@for(u of filteredStaff();track u.id){<tr><td>{{u.displayName}}</td><td>{{u.email}}</td><td>{{u.phoneNumber || '—'}}</td><td>{{u.clinicRole}}</td><td>@if(u.clinicRole==='Doctor'){<button type="button" class="outline" [attr.aria-label]="'Actions for '+u.displayName" aria-haspopup="true" (click)="showStaffActions($event,u,staffMenu)"><clinic-icon name="ellipsis"/></button>}</td></tr>}</tbody></table></div>
+              <div #staffMenu popover class="settings-staff-menu" (keydown.escape)="staffMenu.hidePopover()">
+  @if(staffActionUser();as user){
+    <button type="button" class="link" [attr.aria-label]="'Edit '+user.displayName" (click)="staffMenu.hidePopover();openStaff(user)"><clinic-icon name="pencil"/> Edit</button>
+    <button type="button" class="link" [attr.aria-label]="'Remove '+user.displayName" (click)="staffMenu.hidePopover();removeDoctor(user)"><clinic-icon name="x"/> Remove</button>
+  }
+</div>
+              @if(staffDialog()){<clinic-crud-modal [title]="staffEdit()?'Edit doctor':'Create clinic user'" formId="staff-form" [submitLabel]="staffEdit()?'Save doctor':'Create user'" [busy]="busy()" (closed)="staffDialog.set(false)"><form id="staff-form" #staff
                   class="entry-form"
-                  (submit)="$event.preventDefault(); submitRecord('/users', staff)"
+                  (submit)="$event.preventDefault(); saveStaff(staff)"
                 >
                   
-                  <label>Display name<input name="displayName" required maxlength="150" /></label>
-                  <label>Email<input name="email" type="email" required /></label>
-                  <label>Mobile number<input name="phoneNumber" type="tel" autocomplete="tel" maxlength="16"
+                  <label>Display name<input name="displayName" required maxlength="150" [value]="staffEdit()?.displayName || ''" /></label>
+                  <label>Email<input name="email" type="email" required [value]="staffEdit()?.email || ''" /></label>
+                  <label>Mobile number<input name="phoneNumber" type="tel" autocomplete="tel" maxlength="16" [value]="staffEdit()?.phoneNumber || ''"
                     pattern="[0-9]{10}|\+[1-9][0-9]{9,14}" placeholder="10 digits or +country code" /></label>
-                  <label
+                  @if(!staffEdit()){<label
                     >Initial password<input
                       name="password"
                       type="password"
@@ -307,9 +296,9 @@
                       <option>Receptionist</option><option>Pharmacist</option>
                       <option>Clinic Admin</option>
                     </select></label
-                  >
+                  >}
                   </form></clinic-crud-modal>}
-              </section>
+              </section>}
             }
             @case ('Dental Chart') {
               @if (dentalModule()) {
@@ -758,3 +747,15 @@
     </tbody>
   </table></clinic-data-table>
 </ng-template>
+
+
+
+
+
+
+<clinic-toasts/>
+
+
+
+
+

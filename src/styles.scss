@@ -99,3 +99,55 @@ p {
   border-radius: 1rem;
   padding: 1rem;
 }
+.patient-profile { display: grid; gap: 1rem; min-width: 0; }
+.patient-profile-card { padding: clamp(1rem, 3vw, 1.6rem); }
+.profile-identity { display: flex; align-items: flex-start; gap: 1rem; }
+.profile-identity h2, .profile-identity p { margin: 0 0 .3rem; }
+.profile-identity .pill { margin-inline-start: auto; }
+.profile-avatar { display: grid; place-items: center; flex: 0 0 3.25rem; height: 3.25rem; border-radius: 50%; background: #d5eeed; color: #00656b; font-weight: 750; }
+.profile-facts, .profile-vitals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: .75rem; margin-block: 1rem; }
+.profile-facts strong, .profile-vitals strong, .profile-vitals time { display: block; }
+.profile-vitals > div { border: 1px solid #008c9540; border-radius: .65rem; background: #008c9510; padding: .85rem; }
+.profile-vitals strong { font-size: 1.3rem; margin-block: .3rem; }
+.profile-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .75rem; }
+.profile-metrics > button { text-align: start; padding: .85rem; border: 1px solid #008c9555; background: #008c9510; border-radius: .75rem; color: inherit; }
+.profile-metrics > button:nth-child(3n+2) { border-color: #6389dc66; background: #6389dc10; }
+.profile-metrics > button:nth-child(3n) { border-color: #bd7b3d66; background: #bd7b3d10; }
+.profile-metrics > button strong { display: block; font-size: 1.4rem; margin-bottom: .4rem; }
+.patient-profile .profile-tabs { flex-wrap: wrap; }
+.profile-timeline { list-style: none; padding-inline-start: .65rem; }
+.profile-timeline li { border-inline-start: 3px solid #008c95; padding: .45rem .85rem .85rem; }
+.profile-timeline time { display: inline-block; margin-inline-start: .65rem; }
+.profile-timeline p { margin: .5rem 0 0; overflow-wrap: anywhere; }
+.profile-allergy { padding: .8rem 1rem; border: 1px solid #c44e4e80; background: #c44e4e15; border-radius: .65rem; }
+.profile-allergy ul { margin: .35rem 0 0; }
+
+.profile-digital-id { display:grid; justify-items:center; gap:.65rem; text-align:center; }
+.profile-digital-id img { width:min(220px,100%); height:auto; }
+.patient-nav summary { display:flex; align-items:center; gap:.55rem; padding:.55rem; cursor:pointer; list-style:none; }
+.patient-nav summary clinic-icon:last-child { margin-inline-start:auto; }
+.patient-nav>button { padding-inline-start:2rem; }
+.profile-selection { display:grid; gap:.65rem; padding:.4rem 0; }
+.profile-selection article { min-width:0; border:1px solid var(--edge); border-radius:.75rem; padding:.8rem; }
+.profile-selection article>div { display:flex; gap:.4rem; align-items:center; }
+.profile-selection article>p { margin:.3rem 0 .6rem; color:var(--muted); }
+.patient-picker-label { display:grid; gap:5px; }
+.required-mark, .clinic-validation { color:#d34052; }
+form label:has(>input:required:not([type=hidden]),>select:required,>textarea:required) { display:block; }
+form label:has(>input:required:not([type=hidden]),>select:required,>textarea:required)::before { content:'* '; color:#d34052; }
+form label:has(>input:required:not([type=hidden]),>select:required,>textarea:required)>:is(input:not([type=checkbox]):not([type=radio]),select,textarea) { display:block; width:100%; margin-block-start:5px; }
+.clinic-validation { display:block; margin-block-start:.25rem; }
+form [aria-invalid=true] { border-color:#d34052; }
+.clinic-toasts { position:fixed; top:1rem; right:1rem; width:min(25rem,calc(100vw - 2rem)); display:grid; gap:.5rem; z-index:3000; }
+.clinic-toast { display:grid; grid-template-columns:auto 1fr auto; gap:.55rem; align-items:center; background:var(--paper); color:var(--ink); border:1px solid var(--edge); border-inline-start:4px solid #149077; box-shadow:0 8px 25px #061f3525; border-radius:.6rem; padding:.65rem .8rem; }
+.clinic-toast[data-tone=error] { border-inline-start-color:#d34052; }
+.clinic-toast[data-tone=warning] { border-inline-start-color:#b96310; }
+.clinic-toast p { margin:0; }
+.clinic-toast button { background:transparent; color:inherit; border:0; cursor:pointer; }
+.clinic-loader { display:grid; justify-items:center; gap:.75rem; padding:1.75rem; background:var(--tint); border-radius:.75rem; color:var(--ink); }
+.clinic-loader-mark { display:grid; place-items:center; width:3.4rem; height:3.4rem; position:relative; color:var(--brand); }
+.clinic-loader-mark::before,.clinic-button-spinner { content:''; border:3px solid #008c9538; border-top-color:#008c95; border-radius:50%; animation:clinic-spin .8s linear infinite; }
+.clinic-loader-mark::before { position:absolute; inset:0; }
+.clinic-button-spinner { display:inline-block; width:1em; height:1em; border-color:#ffffff60; border-top-color:#fff; vertical-align:-.15em; }
+@keyframes clinic-spin { to { transform:rotate(1turn); } }
+@media(prefers-reduced-motion:reduce) { .clinic-loader-mark::before,.clinic-button-spinner { animation:none; } }

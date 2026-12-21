@@ -39,6 +39,7 @@ interface Checkout {
   intent: string | null;
   qr: string | null;
   reference: string;
+  clinicLogo?: string | null;
   utr?: string;
   verifiedAt?: string;
 }
@@ -51,6 +52,7 @@ interface EventRow {
 
 @Component({ selector: 'clinic-upi', imports: [FormsModule, NgTemplateOutlet], templateUrl: './upi.html' })
 export class UpiPanel implements OnInit {
+  readonly settingsSection=input<'all'|'merchant'|'subscription'>('all');
   readonly historyOnly=input(false);
   readonly bill = input('');
   readonly balance = input(0);
@@ -90,7 +92,8 @@ export class UpiPanel implements OnInit {
       this.orders.set(await firstValueFrom(this.api.get<Order[]>('/upi/bill/' + this.bill())));
       return;
     }
-    this.merchant = await firstValueFrom(this.api.get<Merchant>('/upi/settings'));
+    if(this.settingsSection()!=='subscription')this.merchant = await firstValueFrom(this.api.get<Merchant>('/upi/settings'));
+    if(this.settingsSection()==='merchant')return;
     const catalog = await firstValueFrom(this.api.get<Catalog>('/upi/subscriptions'));
     this.catalog.set(catalog);
     this.orders.set(catalog.orders);
@@ -182,7 +185,7 @@ export class UpiPanel implements OnInit {
       dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata',
     }).format(new Date(payment.verifiedAt)) + ' IST' : '—';
     return this.run(() => renderClinicalDocument({
-      brand: { name: payment.merchant },
+      brand: { name: payment.merchant, logo: payment.clinicLogo ?? undefined },
       title: payment.invoice.startsWith('SUB-') ? 'Subscription payment receipt' : 'UPI payment receipt',
       filename: 'Receipt-' + payment.reference,
       fields: [['Receipt number', payment.reference], ['Invoice number', payment.invoice],

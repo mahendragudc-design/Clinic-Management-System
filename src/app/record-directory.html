@@ -1,8 +1,9 @@
-<div class="crud-header"><div><h1>{{heading}}</h1><p>{{section()==='Patients'?'Manage patient records and registrations':section()==='Appointments'?'Manage the clinic schedule and consultations':'Manage invoices, collections and outstanding dues'}}</p></div>
-<button type="button" class="solid" (click)="open('New')">+ {{addLabel}}</button></div>
-<div class="crud-stats">@for(c of cards;track c[0]){<button type="button" class="crud-stat" [class.active]="cardActive(c[0])" [attr.data-card]="c[0]" (click)="selectCard(c[0])"><clinic-icon [name]="c[2]"/><span>{{c[1]}}</span><strong>{{loading()&&!rows().length?'—':section()==='Billing' && c[0]!=='invoices'?money(stats()[c[0]]??0):(stats()[c[0]]??0)}}</strong></button>}</div>
+@if(section()!=='Patients'||!profile()){
+<div class="crud-header"><div><h1>{{profileDirectory()?t('Patient 360°'):heading}}</h1><p>{{profileDirectory()?'Select a patient to view their medical history.':section()==='Patients'?'Manage patient records and registrations':section()==='Appointments'?'Manage the clinic schedule and consultations':'Manage invoices, collections and outstanding dues'}}</p></div>
+@if(!profileDirectory()){<button type="button" class="solid" (click)="open('New')">+ {{addLabel}}</button>}</div>
+@if(!profileDirectory()){<div class="crud-stats">@for(c of cards;track c[0]){<button type="button" class="crud-stat" [class.active]="cardActive(c[0])" [attr.data-card]="c[0]" (click)="selectCard(c[0])"><clinic-icon [name]="c[2]"/><span>{{c[1]}}</span><strong>{{loading()&&!rows().length?'—':section()==='Billing' && c[0]!=='invoices'?money(stats()[c[0]]??0):(stats()[c[0]]??0)}}</strong></button>}</div>}
 <section class="card crud-list">
-<header><h2>{{tableTitle}}</h2><div>
+<header><h2>{{profileDirectory()?'Select a patient':tableTitle}}</h2><div>
 @if(section()==='Patients'){<button type="button" title="Download current page (CSV)" aria-label="Download current page" (click)="exportPage()"><clinic-icon name="download"/></button>}
 <button type="button" title="Filter records" aria-label="Filter records" [attr.aria-expanded]="filters" (click)="filters=!filters"><clinic-icon name="list-filter"/></button></div></header>
 <div class="crud-toolbar"><label class="crud-search"><clinic-icon name="search"/><input type="search" aria-label="Search directory" [placeholder]="section()==='Billing'?'Search invoice, patient ID, name or mobile…':'Search name, ID or mobile…'" [(ngModel)]="term" (ngModelChange)="filterSoon()"></label>
@@ -13,36 +14,172 @@
 @if(section()==='Appointments'){<label>Doctor<select [(ngModel)]="doctor" (change)="reload(1)"><option value="">All doctors</option>@for(d of doctors();track d.id){<option [value]="d.id">{{d.displayName}}</option>}</select></label>}}</div>}
 @if(status||from||to||doctor||term){<div class="active-filter-chips">@if(status){<button type="button" (click)="status='';reload(1)">{{status}} ×</button>}@if(from||to){<button type="button" (click)="from='';to='';reload(1)">{{from||'Any date'}} – {{to||'Any date'}} ×</button>}@if(doctor){<button type="button" (click)="doctor='';reload(1)">Doctor filter ×</button>}@if(term){<button type="button" (click)="term='';reload(1)">Search: {{term}} ×</button>}<button class="clear-filters" type="button" (click)="term='';status='';from='';to='';doctor='';reload(1)">Clear all</button></div>}
 @if(error()){<p class="field-error" role="alert">{{error()}}</p>}
+@if(loading()&&!rows().length){<clinic-loader [message]="section()==='Patients'?'Loading patient records…':'Loading records…'"/>}
+@if(profileDirectory()){
+<div class="profile-selection">
+@for(r of rows();track r.id){<article><div><clinic-icon name="Patients"/><button class="link" (click)="open('View',r)">{{r.firstName}} {{r.lastName}}</button></div><p>{{r.number}}</p><button class="outline" (click)="open('View',r)">View Patient 360°</button></article>}
+@empty{<p>{{loading()?'Loading patient records…':'No matching patients.'}}</p>}
+</div>
+}@else{
 <div class="crud-scroll" [attr.aria-busy]="loading()"><table><thead><tr>
 @for(col of section()==='Patients'?['Patient ID','Patient name','Date of birth','Gender','Mobile','Blood group','Last visit','Status']:section()==='Appointments'?['Appointment ID','Patient','Doctor','Date','Time','Visit type','Status']:['Invoice number','Patient ID','Patient name','Invoice date','Total','Paid','Pending','Status'];track col){<th>{{col}}</th>}<th>Actions</th></tr></thead><tbody>
 @for(r of rows();track r.id){<tr>
 @if(section()==='Patients'){<td>{{r.number}}</td><td><button class="link" (click)="open('View',r)">{{r.firstName}} {{r.lastName}}</button></td><td>{{date(r.dateOfBirth)}}</td><td>{{r.gender}}</td><td>{{r.mobile}}</td><td>{{r.bloodGroup||'—'}}</td><td>{{date(r.lastVisit||'')}}</td><td><span class="pill">{{r.archived?'Archived':'Active'}}</span></td>}
 @else if(section()==='Appointments'){<td [title]="r.id">APT-{{r.id.slice(0,8)}}</td><td>{{r.patient}}</td><td>{{r.doctorName||'—'}}</td><td>{{date(r.startsAt)}}</td><td>{{date(r.startsAt,true)}}</td><td>{{r.type}}</td><td><span class="pill" [attr.data-status]="r.status">{{r.status}}</span></td>}
 @else{<td><button class="link" [title]="invoice(r)" (click)="open('View',r)">INV-{{r.id.slice(0,8).toUpperCase()}}</button></td><td>{{r.number}}</td><td>{{r.patient}}</td><td>{{date(r.createdAt)}}</td><td>{{money(r.total)}}</td><td>{{money(r.paid)}}</td><td>{{money(r.cancelled?0:r.total-r.paid)}}</td><td><span class="pill" [attr.data-status]="billStatus(r)">{{billStatus(r)}}</span></td>}
-<td><div class="crud-row-tools">@if(section()==='Patients'){<button title="View patient" aria-label="View patient" (click)="open('View',r)"><clinic-icon name="eye"/></button>@if(!r.archived){<button title="Edit patient" aria-label="Edit patient" (click)="open('Edit',r)"><clinic-icon name="square-pen"/></button>}}
+<td><div class="crud-row-tools">@if(section()==='Patients'){<button title="View Patient 360°" aria-label="View Patient 360°" (click)="open('View',r)"><clinic-icon name="eye"/></button>@if(!r.archived){<button title="Edit patient" aria-label="Edit patient" (click)="open('Edit',r)"><clinic-icon name="square-pen"/></button>}}
 <button title="More actions" aria-label="More actions" (click)="showActions($event,r)"><clinic-icon name="ellipsis"/></button></div></td></tr>}
 @empty{<tr><td colspan="9" class="empty-note">{{loading()?'Loading records…':'No matching records.'}}</td></tr>}
-</tbody></table></div>
+</tbody></table></div>}
 <footer class="crud-pager"><span>Showing {{count()?(page()-1)*size+1:0}}–{{(page()-1)*size+rows().length}} of {{count()}} {{section()==='Billing'?'invoices':section().toLowerCase()}}</span>
 <label>Rows <select aria-label="Rows per page" [(ngModel)]="size" (change)="reload(1)">@for(n of [10,25,50,100];track n){<option [ngValue]="n">{{n}}</option>}</select></label>
 <button aria-label="Previous page" [disabled]="page()<=1" (click)="reload(page()-1)">‹</button>@for(n of pageButtons;track n){<button [attr.aria-current]="n===page()?'page':null" (click)="reload(n)">{{n}}</button>}<button aria-label="Next page" [disabled]="page()>=pages" (click)="reload(page()+1)">›</button></footer>
 </section>
 @if(menuRow();as r){<button class="action-dismiss" aria-label="Dismiss actions" (click)="menuRow.set(null)"></button><div class="crud-action-menu" [style.top.px]="menuY" [style.left.px]="menuX" (keydown.escape)="menuRow.set(null)">
 @for(a of actions(r);track a){<button (click)="menuRow.set(null);open(a,r)">{{a==='View'||a==='Edit'?a+' '+(section()==='Billing'?'invoice':section()==='Patients'?'patient':'appointment'):a}}</button>}</div>}
-@if(active();as action){<clinic-crud-modal [title]="modalTitle" [busy]="busy()" [formId]="editForm?'registry-edit':''" [submitLabel]="saveLabel" (closed)="close()">
+}
+@if(section()==='Patients' && profile();as r){
+<section class="patient-profile">
+<header class="crud-header"><div><button type="button" class="link" (click)="leaveProfile()">← {{t('Back to patients')}}</button><h1>{{t('Patient 360&#176;')}}</h1><p>{{t('Complete medical profile')}}</p></div></header>
+<article class="card patient-profile-card">
+<div class="profile-identity"><span class="profile-avatar" aria-hidden="true">{{r.firstName.slice(0,1)}}{{r.lastName.slice(0,1)}}</span>
+<div><h2>{{r.firstName}} {{r.lastName}}</h2><p>{{r.number}} · {{t(r.gender)}} · {{age(r.dateOfBirth)}} {{t('years')}} @if(r.bloodGroup){ · {{r.bloodGroup}}}</p><p>{{r.mobile}}</p></div><span class="pill">{{t(r.archived?'Archived':'Active')}}</span></div>
+<div class="profile-facts"><div><small>{{t('Registered on')}}</small><strong>{{date(profileData()?.createdAt||'')}}</strong></div><div><small>{{t('Last visit')}}</small><strong>{{date(r.lastVisit||'')}}</strong></div></div>
+@if(!r.archived){<div class="actions"><button class="outline" [disabled]="digitalIdBusy()" (click)="createDigitalId(r)">{{t('Digital patient ID')}}</button><button class="outline" (click)="open('Edit',r)">{{t('Edit patient')}}</button>@if(profileTabs.includes('Appointments')){<button class="outline" (click)="quickStart('Appointments',r)">{{t('New appointment')}}</button>}@if(profileTabs.includes('Visits')){<button class="outline" (click)="quickStart('Visits',r)">{{t('New consultation')}}</button>}@if(profileTabs.includes('Billing')){<button class="outline" (click)="quickStart('Billing',r)">{{t('Generate invoice')}}</button>}</div>}
+</article>
+@if(digitalId();as idCard){
+<clinic-crud-modal [title]="t('Digital patient ID')" (closed)="digitalId.set(null)">
+<div class="profile-digital-id">
+<strong>{{r.firstName}} {{r.lastName}}</strong><span>{{r.number}}</span>
+<img [src]="'data:image/png;base64,'+idCard.qr" width="220" height="220" [alt]="t('Secure patient ID QR code')"/>
+<p>{{t('Scan to open this profile. A clinic staff sign-in is required.')}}</p>
+<p>{{t('Expires')}} · {{date(idCard.expiresAt)}} {{date(idCard.expiresAt,true)}} IST</p>
+<button type="button" class="solid" [disabled]="profilePdfBusy()" (click)="downloadDigitalId(r)">{{profilePdfBusy()?'Preparing PDF…':'Download Digital ID PDF'}}</button><a class="outline" [href]="idCard.url" target="_blank" rel="noopener noreferrer">{{t('Open secure patient link')}}</a>
+</div>
+</clinic-crud-modal>
+}
+@if(profileLoading()){<p role="status">{{t('Loading patient summary…')}}</p>}
+@if(profileError()){<p role="alert" class="field-error">{{t(profileError())}}</p>}
+@if(profileData();as data){
+@if(data.clinical?.alerts?.length){
+<div class="profile-allergy" role="region" aria-label="Known allergies"><strong>{{t('Known allergies')}}</strong><ul>@for(alert of data.clinical!.alerts;track $index){<li>{{alert.name}} · {{t(alert.severity)}} @if(alert.reaction){ · {{alert.reaction}}} @if(!alert.verified){ · {{t('Unverified')}}}</li>}</ul></div>
+}
+<div class="profile-metrics">
+@if(data.clinical;as c){<button (click)="changeTab('Visits',r)"><strong>{{c.consultations}}</strong>{{t('Total consultations')}}</button><button (click)="changeTab('Prescriptions',r)"><strong>{{c.prescriptions}}</strong>{{t('Total prescriptions')}}</button><button (click)="changeTab('Patient Reports',r)"><strong>{{c.reports}}</strong>{{t('Total reports')}}</button><button (click)="changeTab('Treatments',r)"><strong>{{c.treatments}}</strong>{{t('Total treatments')}}</button>}
+@if(data.billing;as b){<button (click)="changeTab('Billing',r)"><strong>{{b.invoices}}</strong>{{t('Total invoices')}}</button><button (click)="changeTab('Billing',r)"><strong>{{money(b.billed)}}</strong>{{t('Total billed')}}</button><button (click)="changeTab('Payment History',r)"><strong>{{money(b.paid)}}</strong>{{t('Amount paid')}}</button><button (click)="changeTab('Billing',r)"><strong>{{money(b.outstanding)}}</strong>{{t('Outstanding')}}</button>}
+</div>
+}
+<nav class="tabs profile-tabs" aria-label="Patient history">@for(t of profileTabs;track t){<button type="button" [class.current]="profileTab()===t" (click)="changeTab(t,r)">{{profileLabel(t)}}</button>}</nav>
+@if(profileTab()==='Visits'||profileTab()==='Prescriptions'||profileTab()==='Patient Reports'){<clinic-patient-care [patient]="r" [clinicName]="session().name" [brand]="session()" [mode]="$any(profileTab())" [openNew]="profileTab()==='Visits'?quickRequest():0" [allergyAlerts]="profileData()?.clinical?.alerts ?? []"/>}
+@else if(profileTab()==='Appointments'||profileTab()==='Billing'){<clinic-record-directory [section]="$any(profileTab())" [session]="session()" [prefill]="r" [historyContext]="true" [openNew]="quickRequest()" (notice)="notice.emit($event)" (move)="move.emit($event)" (communication)="communication.emit($event)"/>}
+@else if(profileTab()==='Payment History'){<div class="crud-scroll"><table><thead><tr><th>{{t('Date')}}</th><th>{{t('Method')}}</th><th>{{t('Amount')}}</th><th>{{t('Reference')}}</th><th>{{t('Receipt')}}</th></tr></thead><tbody>@for(p of profilePayments();track p.id){<tr><td>{{date(p.receivedAt)}}</td><td>{{t(p.method)}}</td><td>{{money(p.amount)}}</td><td>{{p.reference||p.id}}</td><td>@if(p.amount>0){<button (click)="profileReceipt(p)">{{t('Download receipt')}}</button>}</td></tr>}@empty{<tr><td colspan="5">{{t('No payments recorded.')}}</td></tr>}</tbody></table></div>}
+@else if(profileTab()==='Overview'){<div class="actions">
+<button type="button" class="solid" [disabled]="profilePdfBusy()||!profileData()" (click)="downloadPatientProfile(r)">{{profilePdfBusy()?'Preparing PDF…':'Download Patient 360° PDF'}}</button><button class="outline" (click)="registrationDocument(r,'view')">{{t('View slip PDF')}}</button><button class="outline" (click)="registrationDocument(r,'print')">{{t('Print slip')}}</button><button class="outline" (click)="registrationDocument(r,'download')">{{t('Download slip PDF')}}</button></div>}
+@if(profileTab()==='Clinical History'){
+<article class="card patient-profile-card">
+<div class="crud-header"><h2>{{t('Allergies & medical history')}}</h2>@if(!r.archived){<button class="solid" (click)="historyCategory='Medicine allergy';historyForm.set(true)">{{t('Add history entry')}}</button>}</div>
+@if(historyError()){<p class="field-error" role="alert">{{t(historyError())}}</p>}
+@if(history();as data){
+<div class="crud-scroll"><table><thead><tr><th>{{t('Recorded')}}</th><th>{{t('Category')}}</th><th>{{t('Name')}}</th><th>{{t('Reaction')}}</th><th>{{t('Severity')}}</th><th>{{t('Verification')}}</th><th>{{t('Notes')}}</th></tr></thead>
+<tbody>@for(row of data.rows;track row.id){<tr><td>{{date(row.recordedAt)}}</td><td>{{t(row.category)}}</td><td>{{row.name}}</td><td>{{row.reaction||'—'}}</td><td>{{t(row.severity||'—')}}</td><td>{{t(row.verified?'Verified':'Unverified')}}</td><td>{{row.notes||'—'}}</td></tr>}@empty{<tr><td colspan="7">{{t('No structured clinical history recorded.')}}</td></tr>}</tbody></table></div>
+<div class="crud-pager"><button [disabled]="data.page<=1" (click)="loadHistory(data.page-1)">{{t('Previous')}}</button><span>{{t('Page')}} {{data.page}}</span><button [disabled]="!data.hasMore" (click)="loadHistory(data.page+1)">{{t('Next')}}</button></div>
+}
+</article>
+@if(historyForm()){
+<clinic-crud-modal [title]="t('Add clinical history entry')" formId="patient-history-entry" [submitLabel]="t('Save entry')" [busy]="historySaving()" (closed)="historyForm.set(false)">
+<form #entryForm id="patient-history-entry" class="crud-form" (submit)="$event.preventDefault();addHistory(entryForm)">
+@if(historyError()){<p class="field-error" role="alert">{{t(historyError())}}</p>}
+<label>{{t('Category')}} <select name="category" [(ngModel)]="historyCategory">@for(category of historyCategories;track category){<option [value]="category">{{t(category)}}</option>}</select></label>
+<label>{{t('Name')}} <input name="name" required maxlength="160"></label>
+@if(historyCategory.endsWith(' allergy')){
+<label>{{t('Reaction')}} <input name="reaction" maxlength="500"></label>
+<label>{{t('Severity')}} <select name="severity" required><option value="Unknown">{{t('Unknown')}}</option><option value="Mild">{{t('Mild')}}</option><option value="Moderate">{{t('Moderate')}}</option><option value="Severe">{{t('Severe')}}</option></select></label>
+}
+<label>{{t('Clinical notes')}} <textarea name="notes" maxlength="1200"></textarea></label>
+<label><input type="checkbox" name="verified"> {{t('Verified by clinician')}}</label>
+</form></clinic-crud-modal>
+}
+}
+@if(profileTab()==='Treatments'){
+<article class="card patient-profile-card">
+<h2>{{t('Previous treatments')}}</h2>
+<label>{{t('Specialty')}} <select [attr.aria-label]="t('Specialty')" [(ngModel)]="treatmentKind" (ngModelChange)="loadTreatments()"><option value="dental">{{t('Dental')}}</option><option value="pregnancy">{{t('Pregnancy care')}}</option></select></label>
+@if(treatmentError()){<p role="alert">{{t('Could not load treatments.')}}</p>}
+@else if(treatments();as history){
+<div class="crud-scroll"><table><thead><tr><th>{{t('Date')}}</th><th>{{t('Treatment')}}</th><th>{{t('Doctor')}}</th><th>{{t(treatmentKind==='dental'?'Expected completion':'Follow-up')}}</th><th>{{t('Status')}}</th><th>{{t('Details')}}</th></tr></thead>
+<tbody>@for(row of history.rows;track row.id){<tr><td>{{date(row.date)}}</td><td>{{row.type||row.procedures?.[0]?.procedure||t('Dental treatment plan')}}</td><td>{{row.doctor||'—'}}</td><td>{{date(row.nextVisit||row.followUp||'')}}</td><td>{{t(treatmentKind==='pregnancy'?'Completed':row.sessions?.[0]?.status||'—')}}</td><td><button class="outline" (click)="treatmentDetail.set(row)">{{t('View details')}}</button></td></tr>}@empty{<tr><td colspan="6">{{t('No treatments recorded.')}}</td></tr>}</tbody></table></div>
+<div class="crud-pager"><button [disabled]="history.page<=1" (click)="loadTreatments(history.page-1)">{{t('Previous')}}</button><span>{{t('Page')}} {{history.page}}</span><button [disabled]="!history.hasMore" (click)="loadTreatments(history.page+1)">{{t('Next')}}</button></div>
+}@else{<p role="status">{{t('Loading treatments…')}}</p>}
+</article>
+@if(treatmentDetail();as detail){
+<clinic-crud-modal [title]="t('Treatment details')" (closed)="treatmentDetail.set(null)">
+<p>{{date(detail.date)}} · {{detail.doctor||detail.type||t('Dental')}}</p>
+@if(detail.notes){<p>{{detail.notes}}</p>}
+@if(detail.followUp||detail.nextVisit){<p>{{t(detail.nextVisit?'Follow-up':'Expected completion')}} · {{date(detail.followUp||detail.nextVisit||'')}}</p>}
+@if(detail.diagnosis){<p><strong>{{t('Diagnosis')}}</strong> · {{detail.diagnosis}}</p>}
+@if(detail.examination){<p><strong>{{t('Examination')}}</strong> · {{detail.examination}}</p>}
+@if(detail.advice){<p><strong>{{t('Advice')}}</strong> · {{detail.advice}}</p>}
+@if(detail.procedures?.length){<h3>{{t('Procedures')}}</h3><ul>@for(item of detail.procedures;track $index){<li>{{item.procedure}} · {{t('Tooth')}} {{item.tooth}} · {{item.plannedSessions}} {{t('planned sessions')}}</li>}</ul>}
+@if(detail.sessions?.length){<h3>{{t('Sessions')}}</h3><ul>@for(item of detail.sessions;track item.id){<li>{{date(item.startsAt)}} · {{t(item.status)}} @if(item.notes){ · {{item.notes}}}</li>}</ul>}
+</clinic-crud-modal>
+}
+}
+@if(profileTab()==='Timeline'||profileTab()==='Pharmacy Dispensing'){
+<article class="card patient-profile-card">
+<h2>{{t(profileTab()==='Pharmacy Dispensing'?'Pharmacy Dispensing':'Medical timeline')}}</h2>
+<div class="crud-filters">
+@if(profileTab()!=='Pharmacy Dispensing'){<label>{{t('Event type')}}<select [(ngModel)]="timelineKind" (ngModelChange)="loadTimeline()"><option value="">{{t('All events')}}</option>@for(kind of timelineKinds;track kind){<option [value]="kind">{{t(kind)}}</option>}</select></label>}
+<label>{{t('Sort')}}<select [(ngModel)]="timelineSort" (ngModelChange)="loadTimeline()"><option value="newest">{{t('Newest first')}}</option><option value="oldest">{{t('Oldest first')}}</option></select></label>
+<label>{{t('From')}}<input type="date" [(ngModel)]="timelineFrom" (change)="loadTimeline()"></label>
+<label>{{t('Through')}}<input type="date" [(ngModel)]="timelineTo" (change)="loadTimeline()"></label>
+</div>
+@if(timelineLoading()){<p role="status">{{t('Loading timeline…')}}</p>}
+@if(timelineError()){<p class="field-error" role="alert">{{t(timelineError())}}</p>}
+@if(timeline();as history){
+<ol class="profile-timeline">@for(event of history.rows;track event.kind+event.id){
+<li><span class="pill">{{t(event.kind)}}</span><time>{{date(event.occurredAt)}} @if(event.hasTime){ · {{date(event.occurredAt,true)}} IST}</time><p>{{t(event.description)}}</p></li>
+}@empty{<li>{{t('No matching events.')}}</li>}</ol>
+<div class="crud-pager"><button [disabled]="history.page<=1||timelineLoading()" (click)="loadTimeline(history.page-1)">{{t('Previous')}}</button><span>{{t('Page')}} {{history.page}}</span><button [disabled]="!history.hasMore||timelineLoading()" (click)="loadTimeline(history.page+1)">{{t('Next')}}</button></div>
+}
+</article>
+}
+@if(profileTab()==='Overview' && profileData();as data){
+<article class="card patient-profile-card">
+@if(data.clinical;as c){
+<h2>{{t('Latest clinical vitals')}}</h2>
+<div class="profile-vitals">@for(v of c.vitals;track v.label){<div><small>{{t(v.label)}}</small><strong>{{v.value}} {{vitalUnit(v.label)}}</strong><time>{{date(v.date)}}</time></div>}@if(c.height;as height){<div><small>{{t('Height')}}</small><strong>{{formatVital(height.value)}} cm</strong><time>{{date(height.date)}}</time></div>}
+@if(c.bmi;as bmi){<div><small>BMI</small><strong>{{formatVital(bmi.value)}} kg/m²</strong><time>{{date(bmi.date)}}</time></div>}
+@if(!c.vitals.length&&!c.height){<p>{{t('No vitals recorded.')}}</p>}
+</div>
+@if(c.conditions.length){<h2>{{t('Chronic conditions')}}</h2><ul>@for(condition of c.conditions;track $index){<li>{{condition}}</li>}</ul>}
+<h2>{{t('Recent consultation')}}</h2>
+@if(c.latest;as visit){<p><strong>{{visit.diagnosis}}</strong> · {{date(visit.date)}}</p>@if(visit.plan){<p>{{visit.plan}}</p>}@if(visit.followUp){<p>{{t('Follow-up')}} {{date(visit.followUp)}}</p>}}@else{<p>{{t('No completed consultations.')}}</p>}
+@if(c.latestPrescription;as rx){<h2>{{t('Last prescribed medicines')}}</h2><p>{{date(rx.issuedAt)}}</p><ul>@for(m of rx.medicines;track $index){<li>{{m.medicine}} {{m.strength}} · {{m.dosage}} · {{m.frequency}} · {{m.duration}}</li>}</ul>}
+@if(c.recentReports.length){<h2>{{t('Recent medical reports')}}</h2><ul>@for(report of c.recentReports;track report.id){<li>{{report.name}} · {{date(report.date)}}</li>}</ul>}
+}
+<h2>{{t('Upcoming appointment')}}</h2>
+@if(data.upcoming;as appointment){<p>{{date(appointment.startsAt)}} · {{date(appointment.startsAt,true)}} IST · {{appointment.type}} · {{appointment.specialty}}</p>}@else{<p>{{t('No upcoming appointment.')}}</p>}
+</article>
+}
+</section>
+}
+@if(active();as action){<clinic-crud-modal [title]="modalTitle" [subtitle]="section()==='Appointments'&&action==='New'?'Schedule a patient consultation':''" [leadingIcon]="section()==='Appointments'?'calendar-check':''" [busy]="busy()" [formId]="editForm?'registry-edit':''" [submitLabel]="saveLabel" (closed)="close()">
 @if(modalError()){<p class="field-error" role="alert">{{modalError()}}</p>}
-@if(editForm){<form #form id="registry-edit" class="crud-form" (submit)="$event.preventDefault();save(form)">
+@if(editForm){<form #form id="registry-edit" novalidate data-manual-validation class="crud-form" (submit)="$event.preventDefault();save(form)">
 @if(section()==='Patients'){
 <label>First name<input name="firstName" required maxlength="80" [value]="selected()?.firstName||''"></label><label>Last name<input name="lastName" required maxlength="80" [value]="selected()?.lastName||''"></label>
 <label>Date of birth<input type="date" name="dateOfBirth" required [value]="selected()?.dateOfBirth||''"></label><label>Gender<select name="gender" required [ngModel]="selected()?.gender || ''"><option value="" disabled>Select gender</option><option>Male</option><option>Female</option><option>Other</option><option>Unspecified</option>@if(selected()?.gender;as gender){@if(!['Male','Female','Other','Unspecified'].includes(gender)){<option [value]="gender">{{gender}}</option>}}</select></label>
-<label>Mobile number<input name="mobile" type="tel" required maxlength="24" [value]="selected()?.mobile||''"></label><label>Email<input name="email" type="email" maxlength="254" [value]="selected()?.email||''"></label>
+<label>Mobile number<input name="mobile" type="tel" required pattern="[+]?[0-9](?: ?[0-9]){6,15}" maxlength="24" [value]="selected()?.mobile||''"></label><label>Email<input name="email" type="email" maxlength="254" [value]="selected()?.email||''"></label>
 <label>Blood group<input name="bloodGroup" maxlength="12" [value]="selected()?.bloodGroup||''"></label><label>Address<input name="address" maxlength="500" [value]="selected()?.address||''"></label>
 }@else{
-@if(action==='New'){<div class="patient-picker-label"><label>Patient <span class="required-mark">*</span></label><clinic-search-select [value]="patientId" (valueChange)="patientId=$event" [options]="patientOptions" [query]="pick" (queryChange)="findPatients($event)" [loading]="patientSearchLoading()" name="patientId" placeholder="Search and select a patient" searchPlaceholder="Name, patient ID or mobile…"/></div>}
+@if(action==='New'){<div class="patient-picker-label"><span class="patient-field-label" id="registry-patient-label">Patient <span class="required-mark" aria-hidden="true">*</span></span><clinic-search-select [value]="patientId" (valueChange)="patientId=$event;patientInvalid.set(false)" [invalid]="patientInvalid()" labelId="registry-patient-label" [descriptionId]="patientInvalid()?'registry-patient-error':''" [options]="patientOptions" [query]="pick" (queryChange)="findPatients($event)" [loading]="patientSearchLoading()" name="patientId" placeholder="Search and select a patient" searchPlaceholder="Name, patient ID or mobile…"/>@if(patientInvalid()){<small id="registry-patient-error" class="field-error">Please select a patient.</small>}</div>}
 @if(section()==='Appointments'){
-@if(action!=='Reschedule'){<label>Doctor<select name="doctorId" required>@for(d of doctors();track d.id){<option [value]="d.id" [selected]="d.id===selected()?.doctorId">{{d.displayName}}</option>}</select></label>
+@if(action!=='Reschedule'){<label>Doctor<select name="doctorId" data-required-message="Please select a doctor." required>
+<option value="" [selected]="!selected()?.doctorId || !doctors().length">{{doctorLoading()?'Loading doctors…':doctorLoadError()?'Unable to load doctors':doctors().length?'Select doctor':'No active doctors'}}</option>
+@for(d of doctors();track d.id){<option [value]="d.id" [selected]="d.id===selected()?.doctorId">{{d.displayName}}</option>}</select>
+@if(!doctors().length && !doctorLoading() && !doctorLoadError()){<small>A clinic administrator can add a Doctor in Clinic Settings.</small>}</label>
 <label>Specialization<select name="specialty" required>@for(s of session().specialties;track s){<option [selected]="s===selected()?.specialty">{{s}}</option>}</select></label><label>Visit type<input name="type" required maxlength="80" [value]="selected()?.type||''"></label>}
-<label>Start time (India Standard Time)<input name="startsAt" type="datetime-local" required [value]="localDate(selected()?.startsAt||'')"></label>
+<app-date-time-picker name="startsAt" label="Appointment date and time (IST)" requiredMessage="Please select an appointment date and time." [required]="true" [initial]="localDate(selected()?.startsAt||'')"/>
 @if(action==='Edit'){<label>Status<select name="status">@for(s of states;track s){<option [selected]="s===selected()?.status">{{s}}</option>}</select></label>}
 }@else if(action==='Record payment'){
 <label>Payment amount (₹)<input type="number" name="amount" required min="0.01" step="0.01" [max]="selected()!.total-selected()!.paid"></label><label>Transaction reference<input name="reference" maxlength="100"></label><label>Method<select name="method">@for(m of ['Cash','Debit Card','Credit Card','Bank Transfer'];track m){<option>{{m}}</option>}</select></label>
@@ -53,14 +190,27 @@
 @if(action==='Pay via UPI'||action==='Payment history'){
 @if(action==='Payment history'){<h3>Recorded payments</h3>@for(p of ledger();track $index){<p>{{date(p.receivedAt)}} · {{p.method}} · {{money(p.amount)}} @if(p.amount>0){<button (click)="receipt(r,p,'view')">View receipt</button><button (click)="receipt(r,p,'print')">Print payment receipt</button><button (click)="receipt(r,p,'download')">Download receipt PDF</button>}</p>}@empty{<p>No recorded payments.</p>}}
 <clinic-upi [bill]="r.id" [balance]="r.cancelled?0:r.total-r.paid" [historyOnly]="action==='Payment history'" [upiStatus]="upiStatus()" (changed)="refreshSelected(r.id)"/>
-}@else if(section()==='Patients'){
-<nav class="tabs profile-tabs" aria-label="Patient history">@for(t of profileTabs;track t){<button type="button" [class.current]="profileTab()===t" (click)="changeTab(t,r)">{{profileLabel(t)}}</button>}</nav>
-@if(profileTab()==='Visits'||profileTab()==='Prescriptions'||profileTab()==='Patient Reports'){<clinic-patient-care [patient]="r" [clinicName]="session().name" [brand]="session()" [mode]="$any(profileTab())"/>}
-@else if(profileTab()==='Appointments'||profileTab()==='Billing'){<clinic-record-directory [section]="$any(profileTab())" [session]="session()" [prefill]="r" [historyContext]="true" (notice)="notice.emit($event)" (move)="move.emit($event)" (communication)="communication.emit($event)"/>}
-@else if(profileTab()==='Payment History'){<div class="crud-scroll"><table><thead><tr><th>Date</th><th>Method</th><th>Amount</th><th>Reference</th><th>Receipt</th></tr></thead><tbody>@for(p of profilePayments();track p.id){<tr><td>{{date(p.receivedAt)}}</td><td>{{p.method}}</td><td>{{money(p.amount)}}</td><td>{{p.reference||p.id}}</td><td>@if(p.amount>0){<button (click)="profileReceipt(p)">Download receipt</button>}</td></tr>}@empty{<tr><td colspan="5">No payments recorded.</td></tr>}</tbody></table></div>}
-@else{<div class="actions"><button class="outline" (click)="registrationDocument(r,'view')">View slip PDF</button><button class="outline" (click)="registrationDocument(r,'print')">Print slip</button><button class="outline" (click)="registrationDocument(r,'download')">Download slip PDF</button></div><h3>{{r.firstName}} {{r.lastName}}</h3><dl class="crud-facts">@for(f of [['Patient ID',r.number],['Date of birth',date(r.dateOfBirth)],['Gender',r.gender],['Mobile',r.mobile],['Email',r.email],['Blood group',r.bloodGroup],['Address',r.address],['Last visit',date(r.lastVisit||'')]];track f[0]){<div><dt>{{f[0]}}</dt><dd>{{f[1]||'—'}}</dd></div>}</dl>}}
-@else if(section()==='Appointments'){<div class="actions"><button class="outline" (click)="registrationDocument(r,'view')">View slip PDF</button><button class="outline" (click)="registrationDocument(r,'print')">Print slip</button><button class="outline" (click)="registrationDocument(r,'download')">Download slip PDF</button></div><h3>{{r.patient}}</h3><p>{{r.doctorName}} · {{r.specialty}}</p><p>{{date(r.startsAt)}} · {{date(r.startsAt,true)}} IST</p><p>{{r.type}} · {{r.status}}</p><small>{{r.id}}</small>}
+}@else if(section()==='Appointments'){<div class="actions"><button class="outline" (click)="registrationDocument(r,'view')">View slip PDF</button><button class="outline" (click)="registrationDocument(r,'print')">Print slip</button><button class="outline" (click)="registrationDocument(r,'download')">Download slip PDF</button></div><h3>{{r.patient}}</h3><p>{{r.doctorName}} · {{r.specialty}}</p><p>{{date(r.startsAt)}} · {{date(r.startsAt,true)}} IST</p><p>{{r.type}} · {{r.status}}</p><small>{{r.id}}</small>}
 @else{<button type="button" class="outline" (click)="download(r,'view')">View invoice PDF</button><article class="invoice-document"><h2>{{session().name}}</h2><p>{{invoice(r)}}</p><p>{{r.patient}} · {{r.number}} · {{date(r.createdAt)}}</p>
 @for(l of r.items;track $index){<div class="charge-line"><span>{{l.description}}</span><b>{{money(l.amount)}}</b></div>}<hr><p>Subtotal {{money(r.total+r.discount-r.taxAmount)}} · Discount {{money(r.discount)}} · Tax ({{r.taxRate}}%) {{money(r.taxAmount)}}</p><p>Total {{money(r.total)}} · Paid {{money(r.paid)}} · Pending {{money(r.cancelled?0:r.total-r.paid)}}</p><b>{{billStatus(r)}}</b></article>}
 }</clinic-crud-modal>}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 

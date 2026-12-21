@@ -1,6 +1,7 @@
+import { ClinicToastHost, ClinicToasts } from './clinic-feedback';
 import { CrudModal } from './crud-modal';
 import { SubscriptionAdmin, SubscriptionStatusCard } from './clinic-subscription';
-import { documentMoney, renderClinicalDocument, type DocumentMode } from './clinical-pdf';
+import { CollectionReports } from './collection-reports';
 import { RecordDirectory } from './record-directory';
 import { Communications, Pharmacy } from './clinic-extensions';
 import { FieldFeedback } from './field-feedback';
@@ -64,7 +65,7 @@ const blankVisit = (): AncRecord => ({
 @Component({
   selector: 'app-root',
   hostDirectives: [FieldFeedback],
-  imports: [SubscriptionAdmin, SubscriptionStatusCard, Communications, Pharmacy, CrudModal, RecordDirectory, ClinicConfirm, ClinicDashboard, ClinicIcon, ClinicDataTable, ClinicCalendar, FormsModule, NgTemplateOutlet, DentalChart, PatientCare, UpiPanel],
+  imports: [ClinicToastHost, CollectionReports, SubscriptionAdmin, SubscriptionStatusCard, Communications, Pharmacy, CrudModal, RecordDirectory, ClinicConfirm, ClinicDashboard, ClinicIcon, ClinicDataTable, ClinicCalendar, FormsModule, NgTemplateOutlet, DentalChart, PatientCare, UpiPanel],
   encapsulation: ViewEncapsulation.None,
   templateUrl: './app.html',
   styleUrl: './app.scss',
@@ -127,7 +128,7 @@ export class App {
     return Array.from({ length: Math.min(3, this.patientPages()) }, (_, index) => start + index);
   });
   protected readonly patientCount = signal(0);
-  protected readonly directoryPage=computed<'Patients'|'Appointments'|'Billing'|null>(()=>{const p=this.page();return (p==='Patients'||p==='Appointments'||p==='Billing')&&this.session()?.modules.some(m=>m.name===p)?p:null;});
+  protected readonly directoryPage=computed<'Patients'|'Appointments'|'Billing'|null>(()=>{const p=this.page()==='Patient 360°'?'Patients':this.page();return (p==='Patients'||p==='Appointments'||p==='Billing')&&this.session()?.modules.some(m=>m.name===p)?p:null;});
   protected readonly bookingPatient=signal<Patient|null>(null);
   protected directoryMove(event:{page:string;patient:Patient}){this.navigate(event.page);if(event.page==='Appointments')this.bookingPatient.set(event.patient);else this.openPatient(event.patient);}
   protected readonly careMode = computed<CareMode | null>(() => {
@@ -135,29 +136,6 @@ export class App {
     if (!this.session()?.modules.some((module) => module.name === page)) return null;
     return page === 'Visits' || page === 'Prescriptions' || page === 'Patient Reports' || page === 'Billing' ? page : null;
   });
-  protected async collectionDocument(mode: DocumentMode) {
-    const report = this.collectionReport();
-    const clinic = this.session();
-    if (!report || !clinic) return;
-    try {
-      await renderClinicalDocument({
-        brand: clinic, title: 'Collection report', filename: 'Collections-' + report.from + '-' + report.to,
-        fields: [['From', report.from], ['Through', report.to]],
-        tables: [{columns: ['Payment method', 'Payments', 'Amount'], widths: [83, 36, 54],
-          rows: report.methods.map(row => [row.method, String(row.count), documentMoney(row.amount)])}],
-        totals: [['Collected in period', documentMoney(report.collected)], ['Outstanding across all bills', documentMoney(report.pending)]],
-      }, mode);
-    } catch {
-      this.message.set('Could not open the collection report. Check popup permissions and try again.');
-    }
-  }
-  protected readonly collectionReport = signal<{
-    from: string;
-    to: string;
-    methods: { method: string; amount: number; count: number }[];
-    collected: number;
-    pending: number;
-  } | null>(null);
   protected readonly followUps = signal<FollowUp[]>([]);
   protected readonly appointments = signal<Appointment[]>([]);
   protected readonly doctors = signal<{ id: string; displayName: string }[]>([]);
@@ -276,13 +254,17 @@ export class App {
   private selectionRequest = 0;
   private refreshTimer?: ReturnType<typeof setTimeout>;
 
+  protected readonly patientIdToken = signal(this.readPatientIdToken());
+  private readPatientIdToken(){return /^#patient-id\/([A-Za-z0-9_-]{1,1024})$/.exec(location.hash)?.[1]??'';}
   protected readonly checkoutToken = location.hash.startsWith('#pay/') ? location.hash.slice(5) : '';
 
+  protected readonly toasts=inject(ClinicToasts);
   constructor() {
     this.credentials.subscriptionBlocked.subscribe(() => this.checkSubscription());
     if (this.checkoutToken) return;
     this.refreshSession(true);
     addEventListener('hashchange', () => {
+      this.patientIdToken.set(this.readPatientIdToken());
       this.page.set(this.hashPage());
       if (this.session()) this.loadPage();
     });
@@ -301,7 +283,7 @@ export class App {
 
   }
 
-  private hashPage() {
+  private hashPage() { if(this.readPatientIdToken())return 'Patients';
     try {
       return decodeURIComponent(location.hash.slice(1)) || 'Dashboard';
     } catch {
@@ -317,7 +299,7 @@ export class App {
     this.sidebar.set(false);
     this.query.set('');
     this.message.set('');
-    if (this.hashPage() !== page) location.hash = encodeURIComponent(page);
+    if (this.hashPage() !== page || this.readPatientIdToken()) location.hash = encodeURIComponent(page);
     else this.loadPage();
   }
 
@@ -334,7 +316,13 @@ export class App {
   }
 
   protected authenticate(form: HTMLFormElement) {
-    if (!form.reportValidity() || this.busy()) return;
+    if (this.busy()) return;
+    if (this.authMode() === 'setup') {
+      const password = form.elements.namedItem('password') as HTMLInputElement;
+      const confirmation = form.elements.namedItem('confirmPassword') as HTMLInputElement;
+      confirmation.setCustomValidity(confirmation.value && confirmation.value !== password.value ? 'Passwords must match.' : '');
+    }
+    if (!form.reportValidity()) return;
     const values = Object.fromEntries(new FormData(form));
     this.busy.set(true);
     this.message.set('');
@@ -372,6 +360,10 @@ export class App {
   }
 
   private clearSession() {
+    this.staffNotice.set('');
+    this.clinicStaff.set([]);
+    this.staffDialog.set(false);
+    this.staffEdit.set(null);
     this.subscriptionOpen.set(false);
     this.subscriptionReminder.set(false);
     clearTimeout(this.refreshTimer);
@@ -392,7 +384,6 @@ export class App {
     this.dashboard.set(null);
     this.seen.set([]);
     this.popover.set('');
-    this.collectionReport.set(null);
     this.query.set('');
     this.selectionRequest++;
   }
@@ -477,7 +468,92 @@ export class App {
   }
 
   protected readonly staffDialog=signal(false);
-  protected readonly clinicStaff=signal<{id:string;displayName:string;email:string;clinicRole:string;phoneNumber?:string}[]>([]);
+  protected readonly clinicStaff=signal<{id:string;displayName:string;email:string;clinicRole:string;phoneNumber?:string;registrationNumber?:string}[]>([]);
+  protected readonly settingsTabs=[
+    {label:'Clinic Profile',icon:'hospital'},{label:'Document Settings',icon:'file-text'},
+    {label:'UPI & Payment Settings',icon:'wallet'},{label:'Specializations & Modules',icon:'layers'},
+    {label:'Staff & Users',icon:'users'},{label:'My Subscription',icon:'calendar-check'}
+  ];
+  protected readonly settingsTab=signal('Clinic Profile');
+  protected readonly moduleSpecialties=signal<string[]>([]);
+  protected readonly modulePregnancy=signal(false);
+  protected readonly moduleDental=signal(false);
+  protected setSettingsTab(label:string){
+    this.settingsTab.set(label);
+    if(label==='Specializations & Modules'){
+      this.moduleSpecialties.set(this.session()?.specialties.filter(Boolean)??[]);
+      this.modulePregnancy.set(this.session()?.pregnancyEnabled??false);
+      this.moduleDental.set(this.session()?.dentalEnabled??false);
+    }
+  }
+  protected toggleModuleSpecialty(specialty:string){
+    this.moduleSpecialties.update(items=>items.includes(specialty)?items.filter(item=>item!==specialty):[...items,specialty]);
+    if(!this.moduleSpecialties().includes('gynecology'))this.modulePregnancy.set(false);
+    if(!this.moduleSpecialties().includes('dental'))this.moduleDental.set(false);
+  }
+  protected saveModuleSettings(){
+    if(this.busy()||!this.moduleSpecialties().length)return;
+    this.busy.set(true);
+    this.api.put('/settings/modules',{specialties:this.moduleSpecialties(),enablePregnancy:this.modulePregnancy(),enableDental:this.moduleDental()}).subscribe({
+      next:()=>{this.busy.set(false);this.message.set('Specializations and modules saved.');this.loadSession();},
+      error:e=>this.fail(e)
+    });
+  }
+  protected readonly staffSearch=signal('');
+  protected readonly staffRole=signal('');
+  protected readonly staffActionUser=signal<ReturnType<typeof this.clinicStaff>[number] | null>(null);
+  protected showStaffActions(event:MouseEvent,user:ReturnType<typeof this.clinicStaff>[number],menu:HTMLElement){
+    const anchor=(event.currentTarget as HTMLElement).getBoundingClientRect();
+    this.staffActionUser.set(user);
+    if(!menu.matches(':popover-open'))menu.showPopover();
+    const width=menu.offsetWidth,height=menu.offsetHeight;
+    menu.style.left=Math.max(8,Math.min(innerWidth-width-8,anchor.right-width))+'px';
+    menu.style.top=Math.max(8,anchor.bottom+height+12<=innerHeight?anchor.bottom+4:anchor.top-height-4)+'px';
+  }
+  protected readonly staffRoles=computed(()=>[...new Set(this.clinicStaff().map(u=>u.clinicRole))].sort());
+  protected readonly filteredStaff=computed(()=>{
+    const query=this.staffSearch().trim().toLowerCase(),role=this.staffRole();
+    return this.clinicStaff().filter(u=>(!role||u.clinicRole===role) &&
+      [u.displayName,u.email,u.phoneNumber].some(value=>value?.toLowerCase().includes(query)));
+  });
+  protected readonly logoPreview=signal('');
+  protected documentDoctor='';
+  protected registrationNumber(){return this.clinicStaff().find(u=>u.id===this.documentDoctor)?.registrationNumber||'';}
+  protected previewClinicLogo(event:Event){
+    const file=(event.target as HTMLInputElement).files?.[0];
+    this.logoPreview.set('');
+    if(!file)return;
+    if(file.type!=='image/png'||file.size>250000){this.message.set('Choose a PNG smaller than 250 KB.');return;}
+    const reader=new FileReader();
+    reader.onload=()=>this.logoPreview.set(String(reader.result));
+    reader.readAsDataURL(file);
+  }
+  protected readonly staffEdit=signal<ReturnType<typeof this.clinicStaff>[number] | null>(null);
+  protected readonly staffNotice=signal('');
+  protected openStaff(user: ReturnType<typeof this.clinicStaff>[number] | null = null) {
+    this.staffEdit.set(user); this.staffNotice.set(''); this.staffDialog.set(true);
+  }
+  protected saveStaff(form:HTMLFormElement) {
+    const doctor=this.staffEdit();
+    if(!doctor){this.submitRecord('/users',form);return;}
+    if(!form.reportValidity()||this.busy())return;
+    this.busy.set(true);
+    this.api.put('/users/doctors/'+encodeURIComponent(doctor.id),Object.fromEntries(new FormData(form))).subscribe({
+      next:()=>this.staffSaved('Doctor details updated.'),
+      error:error=>this.fail(error)
+    });
+  }
+  protected async removeDoctor(doctor:ReturnType<typeof this.clinicStaff>[number]) {
+    if(this.busy()||!await this.confirmAction.ask('Remove '+doctor.displayName+' from active staff? Existing appointments and medical records will be retained.'))return;
+    this.busy.set(true);
+    this.api.delete('/users/doctors/'+encodeURIComponent(doctor.id)).subscribe({
+      next:()=>this.staffSaved('Doctor removed from active staff.'),
+      error:error=>this.fail(error)
+    });
+  }
+  private staffSaved(message:string) {
+    this.busy.set(false);this.staffDialog.set(false);this.staffNotice.set(message);this.message.set('');this.loadPage();
+  }
   private loadPage() {
     if(this.page()==='Settings' && this.session()?.clinicRole==='Clinic Admin')
       this.api.get<ReturnType<typeof this.clinicStaff>>('/directory/users').subscribe({next:rows=>this.clinicStaff.set(rows),error:e=>this.fail(e)});
@@ -502,23 +578,9 @@ export class App {
         error: (error) => this.fail(error),
       });
     }
-    if (this.page() === 'Reports') this.loadCollections();
     if (this.page() === 'Follow-ups')
       this.api.get<FollowUp[]>('/follow-ups').subscribe({
         next: (results) => this.followUps.set(results),
-        error: (error) => this.fail(error),
-      });
-  }
-
-  protected loadCollections(form?: HTMLFormElement) {
-    const query: Record<string, string> = {};
-    if (form) {
-      for (const [name, value] of new FormData(form)) if (value) query[name] = String(value);
-    }
-    this.api
-      .get<NonNullable<ReturnType<typeof this.collectionReport>>>('/reports/collections', query)
-      .subscribe({
-        next: (report) => this.collectionReport.set(report),
         error: (error) => this.fail(error),
       });
   }
@@ -541,6 +603,12 @@ export class App {
       next: (records) => this.appointments.set(records),
       error: (error) => this.fail(error),
     });
+  }
+
+  protected openPatientProfile(patient: Patient) {
+    this.chooseAnother();
+    this.navigate('Patient 360°');
+    this.bookingPatient.set(patient);
   }
 
   protected openPatient(patient: Patient) {
@@ -602,7 +670,10 @@ export class App {
     if(file?.size){if(file.size>250000){this.message.set('Choose a PNG smaller than 250 KB.');return;}
       logo=await new Promise<string>((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result));r.onerror=no;r.readAsDataURL(file);});}
     this.busy.set(true);
-    this.api.put('/settings/branding',{...Object.fromEntries(d),logo}).subscribe({next:()=>{this.busy.set(false);this.loadSession();this.message.set('Document settings saved.');},error:e=>this.fail(e)});
+    this.api.put('/settings/branding',{...Object.fromEntries(d),logo}).subscribe({next:()=>{
+      this.busy.set(false);this.logoPreview.set('');this.loadSession();
+      this.message.set(d.has('doctorId')?'Document settings saved.':'Clinic profile saved.');
+    },error:e=>this.fail(e)});
   }
   protected submitRecord(path: string, form: HTMLFormElement) {
     if (!form.reportValidity() || this.busy()) return;
@@ -618,22 +689,10 @@ export class App {
       next: () => {
         this.busy.set(false);
         form.reset();
-        if(path==='/users')this.staffDialog.set(false);
+        if(path==='/users'){this.staffSaved(values['role']==='Doctor'?'Doctor added successfully.':'Clinic user added successfully.');return;}
         if (path === '/pregnancies' && this.selected()) this.openPatient(this.selected()!);
         else this.loadPage();
         this.message.set('Record saved.');
-      },
-      error: (error) => this.fail(error),
-    });
-  }
-
-  protected changeModules(module: 'pregnancy' | 'dental', enabled: boolean) {
-    const enablePregnancy = module === 'pregnancy' ? enabled : this.session()?.pregnancyEnabled;
-    const enableDental = module === 'dental' ? enabled : this.session()?.dentalEnabled;
-    this.api.put('/settings/modules', { enablePregnancy, enableDental }).subscribe({
-      next: () => {
-        this.loadSession();
-        this.message.set('Module settings saved.');
       },
       error: (error) => this.fail(error),
     });
@@ -703,3 +762,9 @@ export class App {
   }
 
 }
+
+
+
+
+
+

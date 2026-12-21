@@ -45,6 +45,7 @@
     }
   } @else if (ready()) {
     @if (!bill()) {
+      @if(settingsSection()!=='subscription'){
       <h2>Direct UPI merchant settings</h2>
       <form class="entry-form" (submit)="$event.preventDefault(); save()">
         <label
@@ -73,17 +74,22 @@
           ><input name="enabled" type="checkbox" [(ngModel)]="merchant.enabled" /> Enable clinic UPI
           payments</label
         >
-        <button class="solid" [disabled]="busy()">Save merchant settings</button>
+        <div class="actions analytics-actions"><button class="solid" [disabled]="busy()">Save Changes</button></div>
       </form>
       <button class="link" (click)="history('')">Merchant change history</button>
+      }
+      @if(settingsSection()!=='merchant'){
+      <section class="settings-subscription">
       <h2>Clinic subscription</h2>
-      <p>Paid through {{ catalog()?.until || 'No verified purchase' }}</p>
+      <p>Paid through <strong>{{ catalog()?.until || 'No verified purchase' }}</strong></p>
       @if (catalog()?.enabled) {
         <button class="outline" [disabled]="busy()" (click)="create()">
           Purchase / renew one month · ₹{{ catalog()?.price }}
         </button>
       } @else {
         <p>Platform subscription payments are unavailable.</p>
+      }
+      </section>
       }
     } @else {
       @if(!historyOnly()){<h3>Direct UPI payments</h3>
